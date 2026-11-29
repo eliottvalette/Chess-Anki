@@ -5,11 +5,11 @@ export function isLinesBoardPlayAllowed(options: {
   linesLearnBranchComplete: boolean;
   deckPlaybackBusy: boolean;
 }) {
-  if (options.mode !== 'lines' || !options.hasOpeningTree || options.deckPlaybackBusy) {
+  if (options.mode !== 'lines' || !options.hasOpeningTree) {
     return true;
   }
 
-  if (options.linesLearnBranchComplete) {
+  if (options.deckPlaybackBusy || options.linesLearnBranchComplete) {
     return false;
   }
 

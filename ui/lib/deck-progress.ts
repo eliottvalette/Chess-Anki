@@ -640,6 +640,7 @@ export function getAttemptRating(correct: boolean, responseMs?: number | null): 
     return 'fail';
   }
 
+  if (responseMs == null) return 'good';
   const elapsed = Number(responseMs);
 
   if (Number.isFinite(elapsed) && elapsed < 2_000) {

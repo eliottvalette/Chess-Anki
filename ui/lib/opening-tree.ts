@@ -2176,21 +2176,8 @@ export function hasRemainingLearnBranches(
   completedBranches: LearnBranchCompletion[],
   activeBranch?: Pick<LearnBranchCompletion, 'forkNodeId' | 'edgeId' | 'edgeUci'> | null,
 ): boolean {
-  const nextBranch = pickLearnBranch(tree, trainSide, completedBranches);
-
-  if (!nextBranch.branchEdgeId || !nextBranch.branchForkNodeId || !nextBranch.branchEdgeUci) {
-    return false;
-  }
-
-  if (
-    activeBranch &&
-    activeBranch.forkNodeId === nextBranch.branchForkNodeId &&
-    activeBranch.edgeUci === nextBranch.branchEdgeUci
-  ) {
-    return false;
-  }
-
-  return true;
+  const excluded = activeBranch ? [...completedBranches, activeBranch] : completedBranches;
+  return pickLearnBranch(tree, trainSide, excluded).branchEdgeId != null;
 }
 
 export function applyOpeningAttemptScore(currentScore: number, correct: boolean) {
@@ -2374,25 +2361,24 @@ export function buildLearnDrillReplayUcis(path: DrillPathStep[]): string[] {
   return replayUcis;
 }
 
-export function resolveDrillPathStepIndexFromHistory(
-  tree: Pick<OpeningTreeDetail, 'nodes' | 'edges' | 'rootSan' | 'rootPly' | 'rootFenKey' | 'rootUci'>,
-  path: DrillPathStep[],
-  moveHistory: Array<{ uci: string }>,
-  historyIndex: number,
-): number {
-  if (path.length === 0) {
-    return 0;
-  }
+export function findDrillStepAtPosition(path: DrillPathStep[], fen: string): number {
+  const key = normalizeOpeningFen(fen);
+  return path.findIndex((step) => normalizeOpeningFen(step.fen) === key);
+}
 
-  const { nodeId } = resolveOpeningNodeFromHistory(tree, moveHistory, historyIndex);
-
-  if (!nodeId) {
-    return 0;
-  }
-
-  const stepIndex = path.findIndex((step) => step.nodeId === nodeId);
-
-  return stepIndex >= 0 ? stepIndex : 0;
+export function canAnswerOpeningPrompt(
+  fen: string,
+  trainSide: OpeningSide,
+  step: DrillPathStep | undefined,
+  nodeId: string | null,
+  expected: OpeningDrillExpectedMove | null,
+): boolean {
+  if (!step?.isTrainTurn || !expected || step.nodeId !== nodeId || expected.nodeId !== nodeId) return false;
+  return (
+    (expected.uci != null || expected.acceptedUcis.length > 0) &&
+    fen.split(' ')[1] === (trainSide === 'white' ? 'w' : 'b') &&
+    normalizeOpeningFen(step.fen) === normalizeOpeningFen(fen)
+  );
 }
 
 export function findPathToNode(

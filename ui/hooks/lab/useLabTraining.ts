@@ -173,6 +173,7 @@ export function useLabTraining(
       const boundedTarget = Math.max(boundedStart, Math.min(targetIndex, moves.length));
 
       if (boundedTarget <= boundedStart) {
+        setDeckPlaybackBusy(false);
         return true;
       }
 
@@ -180,7 +181,6 @@ export function useLabTraining(
 
       for (let nextIndex = boundedStart + 1; nextIndex <= boundedTarget; nextIndex += 1) {
         if (deckPlaybackRequestIdRef.current !== requestId) {
-          setDeckPlaybackBusy(false);
           return false;
         }
 

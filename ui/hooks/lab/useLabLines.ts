@@ -52,7 +52,11 @@ import {
   resolveRequestedOpeningTrainSide,
   resolveReviewAdvance,
 } from '@/lib/opening-tree';
-import { invalidateOpeningTreesClientCache, requestOpeningTreesJson } from '@/lib/opening-trees-client';
+import {
+  invalidateOpeningTreesClientCache,
+  requestOpeningTreesJson,
+  type SavedOpeningAttempt,
+} from '@/lib/opening-trees-client';
 import type { LabState } from '../useLabState';
 import type { useLinesSession } from './useLinesSession';
 
@@ -81,9 +85,7 @@ export function useLabLines(
     linesSession: LinesSessionApi;
     learnBranchForkConfirmedRef: React.MutableRefObject<boolean>;
     linesBoardFilterPreviewKeyRef: React.MutableRefObject<string | null>;
-    updateLinesNodeProgressRef: React.MutableRefObject<
-      (update: { attemptId: string; nodeId: string; correct: boolean; masteryScore?: number }) => void
-    >;
+    updateLinesNodeProgressRef: React.MutableRefObject<(update: SavedOpeningAttempt) => void>;
   },
 ) {
   const {
@@ -176,31 +178,21 @@ export function useLabLines(
 
   const drillTimeoutRef = useRef<number | null>(null);
   const learnSourceTreeRef = useRef<OpeningTreeDetail | null>(null);
-  const latestAttemptIdByNodeRef = useRef(new Map<string, string>());
   const openingTreesRequestIdRef = useRef(0);
   const openingTreeDetailRequestIdRef = useRef(0);
 
   const updateLinesNodeProgress = useCallback(
-    (update: { attemptId: string; nodeId: string; correct: boolean; masteryScore?: number }) => {
-      const isServerReconciliation = update.masteryScore != null;
-
-      if (isServerReconciliation) {
-        if (latestAttemptIdByNodeRef.current.get(update.nodeId) !== update.attemptId) {
-          return;
-        }
-      } else {
-        latestAttemptIdByNodeRef.current.set(update.nodeId, update.attemptId);
-      }
-
+    (update: SavedOpeningAttempt) => {
       const sourceTree = learnSourceTreeRef.current ?? activeOpeningTree;
 
-      if (!sourceTree) {
+      if (!sourceTree || sourceTree.id !== update.treeId) {
         return;
       }
 
-      const nextTree = isServerReconciliation
-        ? reconcileOpeningTreeNodeMastery(sourceTree, update.nodeId, update.masteryScore!)
-        : applyOpeningTreeNodeAttempt(sourceTree, update.nodeId, update.correct);
+      const countedTree = update.applied
+        ? applyOpeningTreeNodeAttempt(sourceTree, update.nodeId, update.correct)
+        : sourceTree;
+      const nextTree = reconcileOpeningTreeNodeMastery(countedTree, update.nodeId, update.masteryScore);
 
       if (nextTree === sourceTree) {
         return;
@@ -270,7 +262,6 @@ export function useLabLines(
       await delay(LINES_LINE_PREVIEW_DELAY_MS);
 
       if (deckPlaybackRequestIdRef.current !== requestId) {
-        setDeckPlaybackBusy(false);
         return false;
       }
 
@@ -755,7 +746,7 @@ export function useLabLines(
         const currentHistory = moveHistoryRef.current;
         const currentIndex = historyIndexRef.current;
         const boardFen = restoreGameFromHistory(currentHistory, initialFenRef.current, currentIndex).fen();
-        const appended = appendStoredMoveFromUci(currentHistory, boardFen, opponentUci);
+        const appended = appendStoredMoveFromUci(currentHistory.slice(0, currentIndex), boardFen, opponentUci);
 
         const nextGame = new Chess(appended.nextFen);
         const replayedMove = appended.moveHistory[appended.moveHistory.length - 1];
@@ -1036,11 +1027,10 @@ export function useLabLines(
           return;
         }
 
-        advanceDrillToStep(firstTrainIndex);
+        advanceDrillToStepRef.current(firstTrainIndex);
       }, 500);
     },
     [
-      advanceDrillToStep,
       appendStudySessionLog,
       cancelDrillOpponentMove,
       clearSelection,
@@ -1109,11 +1099,10 @@ export function useLabLines(
           return;
         }
 
-        advanceDrillToStep(Math.max(0, trainStepIndex));
+        advanceDrillToStepRef.current(Math.max(0, trainStepIndex));
       }, 500);
     },
     [
-      advanceDrillToStep,
       appendStudySessionLog,
       cancelDrillOpponentMove,
       drillPathIndexRef,
@@ -1367,6 +1356,11 @@ export function useLabLines(
 
   const quitLinesSession = useCallback(() => {
     cancelDrillOpponentMove();
+    deckPlaybackRequestIdRef.current += 1;
+    setDeckPlaybackBusy(false);
+    if (learnSourceTreeRef.current && activeOpeningTree?.id === learnSourceTreeRef.current.id) {
+      setActiveOpeningTree(learnSourceTreeRef.current);
+    }
     setOpeningDrillActive(false);
     setOpeningDrillExpected(null);
     setDeckFeedback(null);
@@ -1388,6 +1382,10 @@ export function useLabLines(
     learnSourceTreeRef.current = null;
     linesSession.clearSession();
   }, [
+    activeOpeningTree,
+    setActiveOpeningTree,
+    deckPlaybackRequestIdRef,
+    setDeckPlaybackBusy,
     cancelDrillOpponentMove,
     drillPathIndexRef,
     drillPathRef,

@@ -453,9 +453,12 @@ async function recordAttempt(profile: TrainingProfileCookie, body: Record<string
   }
 
   const result = Array.isArray(data) ? data[0] : data;
-  const masteryScore = Number(result?.mastery_score ?? 0);
+  if (result?.node_id !== nodeId || !Number.isInteger(result.mastery_score) || typeof result.applied !== 'boolean') {
+    return NextResponse.json({ error: 'Missing or invalid opening attempt confirmation.' }, { status: 502 });
+  }
+  const masteryScore = result.mastery_score;
   openingProgressCache.invalidate(profile.id);
-  return NextResponse.json({ nodeId, masteryScore, applied: Boolean(result?.applied) });
+  return NextResponse.json({ nodeId, masteryScore, applied: result.applied });
 }
 
 async function chooseNextStep(profile: TrainingProfileCookie, body: Record<string, unknown>) {

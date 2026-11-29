@@ -43,7 +43,6 @@ import {
   summarizeDeckProgress,
   summarizeLineMastery,
 } from '@/lib/deck-progress';
-import { isLinesBoardPlayAllowed } from '@/lib/lab-helpers';
 import {
   isPositionAnalysisCurrent,
   resolveLinesBoardEarlyOpeningConcern,
@@ -65,6 +64,7 @@ import {
   openingTreeDetailToSummary,
   resolveLinesStudyOpeningTree,
 } from '@/lib/opening-tree';
+import type { SavedOpeningAttempt } from '@/lib/opening-trees-client';
 import { requestOpeningTreesJson } from '@/lib/opening-trees-client';
 import { resolvePostMoveVerifiedReviewCardAnswer } from '@/lib/review-card-answer';
 import { WorkspaceSnapshotStore } from '@/lib/workspace-snapshot-store';
@@ -1076,9 +1076,7 @@ export function useLabOrchestrator() {
   const cancelDrillOpponentMoveRef = useRef<() => void>(() => {});
   const linesGameTimeoutRef = useRef<number | null>(null);
   const learnBranchForkConfirmedRef = useRef(false);
-  const updateLinesNodeProgressRef = useRef<
-    (update: { attemptId: string; nodeId: string; correct: boolean; masteryScore?: number }) => void
-  >(() => {});
+  const updateLinesNodeProgressRef = useRef<(update: SavedOpeningAttempt) => void>(() => {});
   const playDeckReplayToIndexRef = useRef<
     ((targetIndex: number, trainSide: 'white' | 'black', startIndex?: number) => Promise<boolean | undefined>) | null
   >(null);
@@ -1124,6 +1122,7 @@ export function useLabOrchestrator() {
     clearSelection,
     clearVariation,
     highlightMoves,
+    boardPlayAllowed,
     tryMove,
     jumpToIndex,
     undoMove,
@@ -1805,7 +1804,7 @@ export function useLabOrchestrator() {
     orientation: 'white' as 'white' | 'black',
     pgnDialogOpen: false,
     playSoundSequence: ((_soundKeys: ChessSoundKey[]) => undefined) as typeof playSoundSequence,
-    positionBestMove: null as string | null | undefined,
+    spaceMoveUci: null as string | null | undefined,
     reviewPlayerSide: null as typeof reviewPlayerSide,
     stepReviewHistoryBack: (() => undefined) as typeof stepReviewHistoryBack,
     stepReviewHistoryForward: (() => undefined) as typeof stepReviewHistoryForward,
@@ -1833,7 +1832,8 @@ export function useLabOrchestrator() {
     orientation,
     pgnDialogOpen,
     playSoundSequence,
-    positionBestMove: positionAnalysis?.bestMove,
+    spaceMoveUci:
+      mode === 'lines' && openingDrillActive ? labState.openingDrillExpected?.uci : positionAnalysis?.bestMove,
     reviewPlayerSide,
     stepReviewHistoryBack,
     stepReviewHistoryForward,
@@ -1862,6 +1862,7 @@ export function useLabOrchestrator() {
         event.preventDefault();
         event.stopPropagation();
         suppressSpaceKeyUpRef.current = true;
+        if (event.repeat) return;
 
         if (state.mode === 'train' && state.activeDeckCard) {
           if (state.deckPlaybackBusy) {
@@ -1875,10 +1876,10 @@ export function useLabOrchestrator() {
           return;
         }
 
-        const bestMove = state.positionBestMove;
+        const move = state.spaceMoveUci;
 
-        if (bestMove && bestMove.length >= 4) {
-          state.tryMove(bestMove.slice(0, 2), bestMove.slice(2, 4), bestMove[4]);
+        if (move && move.length >= 4) {
+          state.tryMove(move.slice(0, 2), move.slice(2, 4), move[4]);
         }
 
         return;
@@ -2657,16 +2658,11 @@ export function useLabOrchestrator() {
       activeLearnBranch: labState.linesActiveLearnBranch,
       drillPath: [...drillPathRef.current],
       drillPathIndex: drillPathIndexRef.current,
-      boardPlayAllowed: isLinesBoardPlayAllowed({
-        mode: labState.mode,
-        hasOpeningTree: labState.activeOpeningTree != null,
-        linesStudyMode: labState.linesStudyMode,
-        linesLearnBranchComplete: labState.linesLearnBranchComplete,
-        deckPlaybackBusy: labState.deckPlaybackBusy,
-      }),
+      boardPlayAllowed,
       hasNextLearnBranch: linesHasNextLearnBranch,
     });
   }, [
+    boardPlayAllowed,
     currentFen,
     drillPathIndexRef,
     drillPathRef,
@@ -2687,7 +2683,6 @@ export function useLabOrchestrator() {
     labState.linesTrainPlyCurrent,
     labState.linesTrainPlyTotal,
     labState.learnMaxPly,
-    labState.mode,
     labState.moveHistory,
     labState.openingDrillActive,
     labState.openingDrillExpected,

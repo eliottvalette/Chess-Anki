@@ -708,7 +708,7 @@ test('countLearnLines follows opponent variants and the max learn ply cap', () =
   assert.equal(countLearnLines(tree, 'black', 1), 0);
 });
 
-test('hasRemainingLearnBranches ignores the branch currently in progress', () => {
+test('hasRemainingLearnBranches finds a sibling when the active branch ranks first', () => {
   const tree = buildOpponentForkLearnTree();
   const first = pickLearnBranch(tree, 'white', []);
 
@@ -718,9 +718,19 @@ test('hasRemainingLearnBranches ignores the branch currently in progress', () =>
       edgeId: first.branchEdgeId,
       edgeUci: first.branchEdgeUci,
     }),
-    false,
+    true,
   );
 
+  const completed = [{ forkNodeId: first.branchForkNodeId, edgeId: first.branchEdgeId, edgeUci: first.branchEdgeUci }];
+  const last = pickLearnBranch(tree, 'white', completed);
+  assert.equal(
+    hasRemainingLearnBranches(tree, 'white', completed, {
+      forkNodeId: last.branchForkNodeId,
+      edgeId: last.branchEdgeId,
+      edgeUci: last.branchEdgeUci,
+    }),
+    false,
+  );
   assert.equal(hasRemainingLearnBranches(tree, 'white', []), true);
 });
 

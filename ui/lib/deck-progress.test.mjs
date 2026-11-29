@@ -15,7 +15,7 @@ import {
   toggleDeckIgnored,
 } from './deck-progress.ts';
 
-test('applyDeckAttempt uses Anki-style learning steps on first success', () => {
+test('applyDeckAttempt schedules the first untimed success using initial good stability', () => {
   const first = applyDeckAttempt({}, 'card-1', true, '2026-05-24T10:00:00.000Z');
 
   assert.deepEqual(getDeckProgressEntry(first, 'card-1'), {
@@ -25,14 +25,18 @@ test('applyDeckAttempt uses Anki-style learning steps on first success', () => {
     streak: 1,
     reviewCount: 1,
     lapseCount: 0,
-    learningStep: 1,
-    ease: 2.5,
-    intervalDays: 0,
-    masteryScore: 41,
+    learningStep: 0,
+    ease: 2.51,
+    intervalDays: 1,
+    masteryScore: 33,
+    lastRating: 'good',
+    stability: 1.5,
+    difficulty: 5.2,
+    retrievability: 1,
     lastResponseMs: null,
     ignored: false,
     lastOutcome: 'correct',
-    dueAt: '2026-05-24T10:01:00.000Z',
+    dueAt: '2026-05-25T22:00:00.000Z',
     lastSeenAt: '2026-05-24T10:00:00.000Z',
   });
 });
@@ -49,6 +53,8 @@ test('applyDeckAttempt only advances one mastery letter per correct answer', () 
 
 test('getAttemptRating maps correctness and response time to automatic review buttons', () => {
   assert.equal(getAttemptRating(false, 500), 'fail');
+  assert.equal(getAttemptRating(true, null), 'good');
+  assert.equal(getAttemptRating(true), 'good');
   assert.equal(getAttemptRating(true, 1_999), 'easy');
   assert.equal(getAttemptRating(true, 2_000), 'good');
   assert.equal(getAttemptRating(true, 4_999), 'good');
@@ -80,7 +86,7 @@ test('applyDeckAttempt stops adding response-time penalty after five seconds', (
   );
 });
 
-test('applyDeckAttempt increments seen counts and reschedules misses in one minute', () => {
+test('applyDeckAttempt increments seen counts and reschedules misses in ten minutes', () => {
   const first = applyDeckAttempt({}, 'card-1', true, '2026-05-24T10:00:00.000Z');
   const second = applyDeckAttempt(first, 'card-1', false, '2026-05-24T10:05:00.000Z');
 
@@ -92,18 +98,22 @@ test('applyDeckAttempt increments seen counts and reschedules misses in one minu
     reviewCount: 2,
     lapseCount: 1,
     learningStep: 0,
-    ease: 2.3,
+    ease: 2.36,
     intervalDays: 0,
-    masteryScore: 9,
+    masteryScore: 0,
+    lastRating: 'fail',
+    stability: 1.5 * 0.28,
+    difficulty: 6.05,
+    retrievability: 0,
     lastResponseMs: null,
     ignored: false,
     lastOutcome: 'miss',
-    dueAt: '2026-05-24T10:06:00.000Z',
+    dueAt: '2026-05-24T10:15:00.000Z',
     lastSeenAt: '2026-05-24T10:05:00.000Z',
   });
 });
 
-test('applyDeckAttempt graduates after completing all learning steps', () => {
+test('applyDeckAttempt increases the interval after repeated successful reviews', () => {
   let progress = applyDeckAttempt({}, 'card-1', true, '2026-05-24T10:00:00.000Z');
   progress = applyDeckAttempt(progress, 'card-1', true, '2026-05-24T10:01:00.000Z');
   progress = applyDeckAttempt(progress, 'card-1', true, '2026-05-24T10:11:00.000Z');
@@ -116,13 +126,17 @@ test('applyDeckAttempt graduates after completing all learning steps', () => {
     reviewCount: 3,
     lapseCount: 0,
     learningStep: 0,
-    ease: 2.5,
-    intervalDays: 1,
-    masteryScore: 100,
+    ease: 2.56,
+    intervalDays: 3,
+    masteryScore: 65,
+    lastRating: 'good',
+    stability: 3.616,
+    difficulty: 4.96,
+    retrievability: 1,
     lastResponseMs: null,
     ignored: false,
     lastOutcome: 'correct',
-    dueAt: '2026-05-25T10:11:00.000Z',
+    dueAt: '2026-05-28T00:58:02.400Z',
     lastSeenAt: '2026-05-24T10:11:00.000Z',
   });
 });
@@ -232,7 +246,7 @@ test('summarizeDeckProgress reports review totals and SRS state buckets', () => 
   const summary = summarizeDeckProgress(
     [{ id: 'card-1' }, { id: 'card-2' }, { id: 'card-3' }],
     progress,
-    '2026-05-24T10:06:00.000Z',
+    '2026-05-25T22:00:00.000Z',
   );
 
   assert.deepEqual(summary, {

@@ -1,6 +1,6 @@
 import { Chess, type Square } from 'chess.js';
 import type { CSSProperties } from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import type { WorkspaceMode } from '@/lib/analysis-types';
 import type { StoredMove } from '@/lib/chess-analysis-client';
 import {
@@ -27,14 +27,15 @@ import {
 } from '@/lib/opening-training';
 import {
   buildDrillPath,
-  buildLearnDrillExpectedFromStep,
   buildOpeningDrillExpected,
+  canAnswerOpeningPrompt,
   classifyLinesMove,
   type DrillPathStep,
+  findDrillStepAtPosition,
   resolveAcceptedTrainMoveUcis,
-  resolveDrillPathStepIndexFromHistory,
   resolveLinesStudyOpeningTree,
 } from '@/lib/opening-tree';
+import { type SavedOpeningAttempt, saveOpeningAttempt } from '@/lib/opening-trees-client';
 import type { LabState } from '../useLabState';
 import type { useLinesSession } from './useLinesSession';
 
@@ -64,9 +65,7 @@ export function useLabGame(
     deckPlaybackRequestIdRef: React.MutableRefObject<number>;
     deckReplayInitialFenRef: React.MutableRefObject<string | null>;
     deckReplayMovesRef: React.MutableRefObject<StoredMove[]>;
-    updateLinesNodeProgressRef: React.MutableRefObject<
-      (update: { attemptId: string; nodeId: string; correct: boolean; masteryScore?: number }) => void
-    >;
+    updateLinesNodeProgressRef: React.MutableRefObject<(update: SavedOpeningAttempt) => void>;
   },
 ) {
   const {
@@ -138,6 +137,25 @@ export function useLabGame(
   );
 
   const currentFen = game.fen();
+  const attemptWrites = useRef(Promise.resolve());
+  const boardPlayAllowed =
+    !deckPlaybackBusy &&
+    isLinesBoardPlayAllowed({
+      mode: state.mode,
+      hasOpeningTree: activeOpeningTree != null,
+      linesStudyMode,
+      linesLearnBranchComplete,
+      deckPlaybackBusy,
+    }) &&
+    (!openingDrillActive ||
+      (!deckFeedback &&
+        canAnswerOpeningPrompt(
+          currentFen,
+          activeTrainSide,
+          drillPathRef.current[drillPathIndexRef.current],
+          activeOpeningNodeId,
+          openingDrillExpected,
+        )));
   const hasLoadedGame = moveHistory.length > 0 || initialFen != null;
 
   const scheduleLinesOpponentAction = useCallback(
@@ -196,22 +214,6 @@ export function useLabGame(
 
   const commitMove = useCallback(
     (nextGame: Chess, move: StoredMove) => {
-      if (deckPlaybackBusy) {
-        return;
-      }
-
-      if (
-        !isLinesBoardPlayAllowed({
-          mode: modeRef.current,
-          hasOpeningTree: activeOpeningTree != null,
-          linesStudyMode,
-          linesLearnBranchComplete,
-          deckPlaybackBusy: false,
-        })
-      ) {
-        return;
-      }
-
       if (modeRef.current === 'lines' && openingDrillActive && activeOpeningNodeId && linesOpeningTree) {
         const nodeId = activeOpeningNodeId;
         const drillExpected = openingDrillExpected;
@@ -241,8 +243,8 @@ export function useLabGame(
         setSelectedSquare(null);
         setSquareStyles({});
 
+        setOpeningDrillExpected(null);
         if (correct) {
-          setOpeningDrillExpected(null);
           setDeckFeedback({
             correct: true,
             exact,
@@ -298,35 +300,18 @@ export function useLabGame(
           });
         });
 
-        const attemptId = crypto.randomUUID();
-        updateLinesNodeProgressRef.current({ attemptId, nodeId, correct });
-
-        void fetch('/api/opening-trees', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            action: 'attempt',
-            attemptId,
-            nodeId,
-            playedUci: move.uci,
-            expectedUci: primaryUci,
-            correct,
-          }),
-        })
-          .then(async (response) => {
-            if (!response.ok) {
-              return;
-            }
-
-            const payload = (await response.json()) as { masteryScore?: unknown };
-            const masteryScore = Number(payload.masteryScore);
-
-            if (Number.isFinite(masteryScore)) {
-              updateLinesNodeProgressRef.current({ attemptId, nodeId, correct, masteryScore });
-            }
-          })
-          .catch(() => undefined);
+        const attempt = { attemptId: crypto.randomUUID(), nodeId, correct };
+        const treeId = linesOpeningTree.id;
+        attemptWrites.current = attemptWrites.current.then(async () => {
+          try {
+            const saved = await saveOpeningAttempt(attempt);
+            updateLinesNodeProgressRef.current({ ...saved, treeId, correct });
+          } catch (error) {
+            state.setOpeningTreeActionError(
+              `Could not confirm saving ${move.san}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        });
 
         if (openingDrillActive && drillPathRef.current.length > 0) {
           if (correct) {
@@ -361,7 +346,6 @@ export function useLabGame(
               return;
             }
 
-            const drillPath = drillPathRef.current;
             let nextStepIndex = drillPathIndexRef.current + 1;
 
             if (matchingEdge) {
@@ -486,7 +470,6 @@ export function useLabGame(
     [
       activeDeckCard,
       activeOpeningNodeId,
-      activeOpeningTree,
       linesOpeningTree,
       advanceDrillToStepRef,
       advanceReviewCardRef,
@@ -494,12 +477,10 @@ export function useLabGame(
       currentFen,
       deckCardPromptStartedAtRef,
       deckFeedback,
-      deckPlaybackBusy,
       drillPathIndexRef,
       drillPathRef,
       hasLoadedGame,
       historyIndex,
-      linesLearnBranchComplete,
       linesSession,
       linesStudyMode,
       modeRef,
@@ -540,35 +521,7 @@ export function useLabGame(
 
   const tryMove = useCallback(
     (from: string, to: string, promotion = 'q') => {
-      if (deckPlaybackBusy) {
-        return false;
-      }
-
-      if (
-        !isLinesBoardPlayAllowed({
-          mode: modeRef.current,
-          hasOpeningTree: activeOpeningTree != null,
-          linesStudyMode,
-          linesLearnBranchComplete,
-          deckPlaybackBusy,
-        })
-      ) {
-        return false;
-      }
-
-      if (openingDrillActive && openingDrillExpected == null && deckFeedback == null) {
-        return false;
-      }
-
-      const hasTrainPrompt =
-        openingDrillExpected != null &&
-        (openingDrillExpected.uci != null || openingDrillExpected.acceptedUcis.length > 0);
-
-      if (openingDrillActive && !hasTrainPrompt && deckFeedback == null) {
-        return false;
-      }
-
-      if (openingDrillActive && openingDrillExpected == null && deckFeedback != null && !deckFeedback.pending) {
+      if (!boardPlayAllowed) {
         return false;
       }
 
@@ -589,19 +542,7 @@ export function useLabGame(
       commitMove(nextGame, toStoredMove(move));
       return true;
     },
-    [
-      activeOpeningTree,
-      commitMove,
-      currentFen,
-      deckFeedback,
-      deckPlaybackBusy,
-      linesLearnBranchComplete,
-      linesStudyMode,
-      modeRef,
-      openingDrillActive,
-      openingDrillExpected,
-      playSound,
-    ],
+    [boardPlayAllowed, commitMove, currentFen, playSound],
   );
 
   const reviewVariationState = useMemo(
@@ -615,6 +556,8 @@ export function useLabGame(
 
   const jumpToIndex = useCallback(
     (index: number, options: { playForwardSound?: boolean } = {}) => {
+      const boundedTarget = Math.max(0, Math.min(index, moveHistory.length));
+      if (modeRef.current === 'lines' && boundedTarget === historyIndex) return;
       cancelDrillOpponentMoveRef?.current?.();
 
       if (linesGameTimeoutRef.current != null) {
@@ -626,25 +569,31 @@ export function useLabGame(
         modeRef.current === 'lines' && linesOpeningTree && linesStudyMode === 'idle' && !openingDrillActive;
       const isLinesStudyNav =
         modeRef.current === 'lines' && linesOpeningTree && linesStudyMode !== 'idle' && !linesLearnBranchComplete;
-      const boundedTarget = Math.max(0, Math.min(index, moveHistory.length));
-
       if (isLinesBrowse) {
-        if (boundedTarget !== historyIndex) {
-          const nextGame = restoreGameFromHistory(moveHistory, initialFen, boundedTarget);
-
-          setHistoryIndex(boundedTarget);
-          setDeckFeedback(null);
-          setDeckFeedbackArrowsVisible(false);
-          setShowArrow(false);
-          clearVariation();
-          setGame(nextGame);
-          clearSelection();
-        }
-
+        const nextGame = restoreGameFromHistory(moveHistory, initialFen, boundedTarget);
+        setDeckFeedback(null);
+        setHistoryIndex(boundedTarget);
+        setDeckFeedbackArrowsVisible(false);
+        setShowArrow(false);
+        clearVariation();
+        setGame(nextGame);
+        clearSelection();
         return;
       }
 
       if (isLinesStudyNav) {
+        const nextGame = restoreGameFromHistory(moveHistory, initialFen, boundedTarget);
+        const syncPrompt = () => {
+          setDeckFeedback(null);
+          const stepIndex = findDrillStepAtPosition(drillPathRef.current, nextGame.fen());
+          if (stepIndex < 0) {
+            setActiveOpeningNodeId(null);
+            setOpeningDrillExpected(null);
+            setOpeningDrillStatus('Outside the drill line. Navigate back to resume.');
+            return;
+          }
+          advanceDrillToStepRef.current(stepIndex, { syncOnly: true });
+        };
         if (boundedTarget > historyIndex && playDeckReplayToIndexRef.current) {
           deckPlaybackRequestIdRef.current += 1;
           deckReplayMovesRef.current = moveHistory;
@@ -654,41 +603,18 @@ export function useLabGame(
               return;
             }
 
-            const path = drillPathRef.current;
-
-            if (path.length > 0) {
-              const stepIndex = resolveDrillPathStepIndexFromHistory(
-                linesOpeningTree,
-                path,
-                moveHistory,
-                boundedTarget,
-              );
-              drillPathIndexRef.current = stepIndex;
-              advanceDrillToStepRef.current(stepIndex, { syncOnly: true });
-            }
+            syncPrompt();
           });
           return;
         }
 
-        if (boundedTarget !== historyIndex) {
-          const nextGame = restoreGameFromHistory(moveHistory, initialFen, boundedTarget);
-
-          setHistoryIndex(boundedTarget);
-          setDeckFeedback(null);
-          setDeckFeedbackArrowsVisible(false);
-          setShowArrow(false);
-          clearVariation();
-          setGame(nextGame);
-          clearSelection();
-
-          const path = drillPathRef.current;
-
-          if (path.length > 0) {
-            const stepIndex = resolveDrillPathStepIndexFromHistory(linesOpeningTree, path, moveHistory, boundedTarget);
-            drillPathIndexRef.current = stepIndex;
-            advanceDrillToStepRef.current(stepIndex, { syncOnly: true });
-          }
-        }
+        setHistoryIndex(boundedTarget);
+        setDeckFeedbackArrowsVisible(false);
+        setShowArrow(false);
+        clearVariation();
+        setGame(nextGame);
+        clearSelection();
+        syncPrompt();
 
         return;
       }
@@ -777,22 +703,10 @@ export function useLabGame(
         } else {
           setOpeningDrillExpected(null);
         }
-
-        if (drillPathRef.current.length > 0 && linesStudyMode === 'learn') {
-          const stepIndex = resolveDrillPathStepIndexFromHistory(
-            linesOpeningTree,
-            drillPathRef.current,
-            historyForSync,
-            boundedIndex,
-          );
-          drillPathIndexRef.current = stepIndex;
-          advanceDrillToStepRef.current(stepIndex, { syncOnly: true });
-        }
       }
     },
     [
       activeDeckCard,
-      activeOpeningTree,
       activeTrainSide,
       clearSelection,
       clearVariation,
@@ -801,7 +715,6 @@ export function useLabGame(
       deckReplayMovesRef,
       historyIndex,
       initialFen,
-      drillPathIndexRef,
       linesLearnBranchComplete,
       linesOpeningTree,
       linesSession,
@@ -823,6 +736,7 @@ export function useLabGame(
       setHistoryIndex,
       setMoveHistory,
       setOpeningDrillExpected,
+      setOpeningDrillStatus,
       setShowArrow,
       state.activeTrainSide,
     ],
@@ -988,7 +902,7 @@ export function useLabGame(
     clearSelection,
     clearVariation,
     highlightMoves,
-    commitMove,
+    boardPlayAllowed,
     tryMove,
     jumpToIndex,
     undoMove,

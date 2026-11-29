@@ -39,3 +39,37 @@ export async function requestOpeningTreesJson<Payload>(url: string): Promise<Pay
 export function invalidateOpeningTreesClientCache(): void {
   openingTreesRequestCache.clear();
 }
+
+export type SavedOpeningAttempt = {
+  treeId: string;
+  nodeId: string;
+  correct: boolean;
+  masteryScore: number;
+  applied: boolean;
+};
+
+export async function saveOpeningAttempt(attempt: { attemptId: string; nodeId: string; correct: boolean }) {
+  const response = await fetch('/api/opening-trees', {
+    method: 'POST',
+    credentials: 'same-origin',
+    signal: AbortSignal.timeout(OPENING_TREES_REQUEST_TIMEOUT_MS),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'attempt', ...attempt }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.error ?? `Opening attempt failed: HTTP ${response.status}`);
+  }
+  const payload = await response.json();
+  if (
+    payload?.nodeId !== attempt.nodeId ||
+    !Number.isInteger(payload.masteryScore) ||
+    payload.masteryScore < 0 ||
+    payload.masteryScore > 100 ||
+    typeof payload.applied !== 'boolean'
+  ) {
+    throw new Error('Invalid opening attempt confirmation.');
+  }
+  invalidateOpeningTreesClientCache();
+  return { nodeId: attempt.nodeId, masteryScore: payload.masteryScore as number, applied: payload.applied as boolean };
+}

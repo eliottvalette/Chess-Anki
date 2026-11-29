@@ -451,6 +451,11 @@ export const LinesPanel = memo(function LinesPanel({
 
   return (
     <>
+      {actionError ? (
+        <p role="alert" className="m-0 text-sm leading-[1.45] text-[#E17878]">
+          {actionError}
+        </p>
+      ) : null}
       {!activeTree ? (
         <section className="flex flex-col gap-3 flex-shrink-0">
           <div className="flex min-w-0 items-center justify-between gap-3.5">
@@ -465,7 +470,6 @@ export const LinesPanel = memo(function LinesPanel({
               kind={loadingKind}
             />
           ) : null}
-          {actionError ? <p className="m-0 text-sm leading-[1.45] text-[#E17878]">{actionError}</p> : null}
           {catalogTrees.length === 0 ? (
             loadingKind ? null : (
               <p className="m-0 text-sm leading-[1.45] text-(--text-muted)">

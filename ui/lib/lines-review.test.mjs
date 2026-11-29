@@ -15,8 +15,10 @@ import {
 import {
   buildOpeningDrillExpected,
   buildReviewQueue,
+  canAnswerOpeningPrompt,
   classifyLinesMove,
   countReviewDueNodes,
+  findDrillStepAtPosition,
   findPathToNode,
   hasRemainingLearnBranches,
   isLearnBranchEdgeCompleted,
@@ -24,7 +26,6 @@ import {
   LINES_REVIEW_DUE_MASTERY_THRESHOLD,
   pickLearnBranch,
   replayToNodeUcis,
-  resolveDrillPathStepIndexFromHistory,
   resolveReviewAdvance,
 } from './opening-tree.ts';
 
@@ -388,18 +389,28 @@ test('review study undo keeps full history so redo stays legal', () => {
   assert.equal(redoBoard.fen(), trainMove.nextFen);
 });
 
-test('resolveDrillPathStepIndexFromHistory tracks review drill path position', () => {
+test('navigation finds the review step by board position across different move clocks', () => {
   const tree = buildItalianReviewTree();
-  const trainSide = 'white';
-  const nodeId = 'weak-castles';
-  const drillPath = buildReviewDrillPath(tree, nodeId, trainSide);
-  const fullUcis = replayToNodeUcis(tree, nodeId);
-  const moveHistory = buildStoredMovesFromUciList(null, fullUcis);
-  const historyIndex = moveHistory.length;
+  const path = buildReviewDrillPath(tree, 'weak-castles', 'white');
+  for (const [index, step] of path.entries()) {
+    const fen = step.fen.split(' ').slice(0, 4).join(' ') + ' 0 30';
+    assert.equal(findDrillStepAtPosition(path, fen), index);
+  }
+});
 
-  const stepIndex = resolveDrillPathStepIndexFromHistory(tree, drillPath, moveHistory, historyIndex);
-
-  assert.equal(drillPath[stepIndex]?.nodeId, nodeId);
+test('undo restores the black prompt and replaying a miss leaves the drill path', () => {
+  const start = 'rnbqk2r/ppp1bppp/4pn2/3p2B1/2PP4/2N1P3/PP3PPP/R2QKBNR b KQkq - 0 5';
+  const history = buildStoredMovesFromUciList(start, ['h7h6', 'g5h4']);
+  const step = { nodeId: 'castle', fen: start, isTrainTurn: true };
+  const path = [step];
+  const expected = { nodeId: 'castle', uci: 'e8g8', acceptedUcis: ['e8g8'] };
+  for (const index of [1, 0, 1, 2]) {
+    const fen = restoreGameFromHistory(history, start, index).fen();
+    assert.equal(findDrillStepAtPosition(path, fen), index === 0 ? 0 : -1);
+    assert.equal(canAnswerOpeningPrompt(fen, 'black', step, 'castle', expected), index === 0);
+  }
+  assert.equal(canAnswerOpeningPrompt(start, 'black', step, 'castle', null), false);
+  assert.equal(canAnswerOpeningPrompt(start, 'black', step, 'other', expected), false);
 });
 
 function buildOpponentForkLearnTree() {
