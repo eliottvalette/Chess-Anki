@@ -545,6 +545,40 @@ export function useLabLines(
 
       const nextTrees = payload.trees ?? [];
       setOpeningTrees(nextTrees);
+      setOpeningTreesLoading(false);
+
+      if (nextTrees.length === 0) return;
+
+      params.set('checkpoint20', 'true');
+      void requestOpeningTreesJson<{
+        checkpoint20ByRoot: Record<string, OpeningTreeSummary['checkpoint20']>;
+        playedByRoot: Record<string, Record<OpeningSide, number>>;
+        totalGamesBySide: Record<OpeningSide, number>;
+      }>(`/api/opening-trees?${params.toString()}`)
+        .then(({ checkpoint20ByRoot, playedByRoot, totalGamesBySide }) => {
+          if (openingTreesRequestIdRef.current === requestId) {
+            setOpeningTrees((current) =>
+              current.map((tree) => {
+                const root = tree.rootUci.join(' ');
+                const played = playedByRoot[root];
+                return {
+                  ...tree,
+                  checkpoint20: checkpoint20ByRoot[root],
+                  presenceBySide: {
+                    white: { games: played?.white ?? 0, total: totalGamesBySide.white },
+                    black: { games: played?.black ?? 0, total: totalGamesBySide.black },
+                  },
+                };
+              }),
+            );
+          }
+        })
+        .catch((error: unknown) => {
+          if (openingTreesRequestIdRef.current === requestId) {
+            const message = error instanceof Error ? error.message : String(error);
+            setOpeningTreeActionError(`Unable to load move-10 evaluations. ${message}`);
+          }
+        });
     } catch (error) {
       if (openingTreesRequestIdRef.current === requestId) {
         setOpeningTreeActionError(error instanceof Error ? error.message : 'Unable to load opening trees.');

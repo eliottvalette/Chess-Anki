@@ -87,6 +87,13 @@ export type OpeningEdgeDraft = {
   isEngineBest: boolean;
 };
 
+export type OpeningCheckpointCounts = {
+  eligible: number;
+  evaluated: number;
+  positive: number;
+  negative: number;
+};
+
 export type OpeningTreeSummary = {
   id: string;
   name: string;
@@ -112,7 +119,9 @@ export type OpeningTreeSummary = {
   blackLossCount?: number;
   blackDrawCount?: number;
   presencePercent?: number;
+  presenceBySide?: Record<OpeningSide, { games: number; total: number }>;
   openingEvalCp?: number | null;
+  checkpoint20?: Record<OpeningSide, OpeningCheckpointCounts>;
   updatedAt: string | null;
 };
 
@@ -496,14 +505,17 @@ export function filterOpeningTreeForDisplay(
   }
 
   const repertoireEdges = tree.edges.filter((edge) => isRepertoireEdge(edge));
+  const outgoingByNode = new Map<string, OpeningTreeEdge[]>();
+  for (const edge of repertoireEdges) {
+    const outgoing = outgoingByNode.get(edge.fromNodeId) ?? [];
+    outgoing.push(edge);
+    outgoingByNode.set(edge.fromNodeId, outgoing);
+  }
   const reachableNodeIds = new Set<string>([rootNode.id]);
   const queue = [rootNode.id];
 
-  while (queue.length > 0) {
-    const currentId = queue.shift()!;
-    const outgoing = repertoireEdges.filter((edge) => edge.fromNodeId === currentId);
-
-    for (const edge of outgoing) {
+  for (let index = 0; index < queue.length; index += 1) {
+    for (const edge of outgoingByNode.get(queue[index]) ?? []) {
       if (!reachableNodeIds.has(edge.toNodeId)) {
         reachableNodeIds.add(edge.toNodeId);
         queue.push(edge.toNodeId);
@@ -2676,8 +2688,10 @@ export function filterAndSortOpeningTreeSummariesByColor(
   trees: OpeningTreeSummary[],
   side: OpeningSide,
 ): OpeningTreeSummary[] {
-  const sideCount = (tree: OpeningTreeSummary) => (side === 'white' ? (tree.linesWhite ?? 0) : (tree.linesBlack ?? 0));
-  const hasSideCounts = (tree: OpeningTreeSummary) => tree.linesWhite != null || tree.linesBlack != null;
+  const sideCount = (tree: OpeningTreeSummary) =>
+    tree.presenceBySide?.[side].games ?? (side === 'white' ? (tree.linesWhite ?? 0) : (tree.linesBlack ?? 0));
+  const hasSideCounts = (tree: OpeningTreeSummary) =>
+    tree.presenceBySide != null || tree.linesWhite != null || tree.linesBlack != null;
 
   return trees
     .filter((tree) => !hasSideCounts(tree) || sideCount(tree) > 0)

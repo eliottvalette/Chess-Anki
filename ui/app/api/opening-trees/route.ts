@@ -5,17 +5,15 @@ import { NextResponse } from 'next/server';
 import { buildReviewAnalyzeRequest } from '@/lib/analysis-profile';
 import { AsyncTtlCache } from '@/lib/async-ttl-cache';
 import { extractTag, fetchArchives, fetchRecentGames, inferOutcome, type RawChessComGame } from '@/lib/chesscom';
-import { LINES_EARLY_OPENING_MAX_PLY } from '@/lib/lines-board-eval';
 import { fetchLichessOpeningExplorer } from '@/lib/opening-book';
 import {
-  attachPrecomputedOpeningEvals,
   buildDynamicCatalogEntries,
+  buildOpeningCheckpointStats,
   buildRecentDynamicBrowseSummaries,
   catalogDraftFromRow,
   findDynamicCatalogEntry,
   findDynamicCatalogEntryById,
   graphDraftFromRows,
-  hasOpeningGraphOutcomeCoverage,
   type OpeningGraphDraft,
   projectCatalogSubgraph,
   projectTreeFromFenKey,
@@ -49,7 +47,7 @@ import {
   OPENING_BUILD_ROOT_PLY,
   type OpeningTreeImportResult,
 } from '@/lib/opening-tree-import';
-import { getStockfishSession, getStockfishSessionPool } from '@/lib/stockfish-session';
+import { getStockfishSession } from '@/lib/stockfish-session';
 import { hashTrainingSessionToken, parseTrainingSessionCookie, TRAINING_SESSION_COOKIE } from '@/lib/training-profile';
 import { createAdminClient } from '@/utils/supabase/admin';
 
@@ -62,9 +60,11 @@ const EDGE_SELECT =
 const _CARD_SELECT = 'id,line_name,eco,side,answer_san,context,setup_moves,source_type,score_swing_cp';
 const MAX_ENGINE_IMPORT_NODES = 120;
 const MAX_LICHESS_IMPORT_NODES = 80;
-const MAX_RECENT_LINE_EVALS = 80;
-const RECENT_LINE_EVAL_DEPTH = 10;
 const openingGraphCache = new AsyncTtlCache<string, OpeningGraphDraft[]>({ maxEntries: 4, ttlMs: 60_000 });
+const openingCheckpointGamesCache = new AsyncTtlCache<string, OpeningTreeBuildInput[]>({
+  maxEntries: 4,
+  ttlMs: 60_000,
+});
 const recentOpeningGraphCache = new AsyncTtlCache<string, RecentOpeningForest>({
   maxEntries: 8,
   ttlMs: 60_000,
@@ -119,6 +119,19 @@ export async function GET(request: Request) {
     if (full) {
       const fullTrees = await fetchFullTrees(supabase, profile.id);
       return NextResponse.json({ trees: fullTrees });
+    }
+
+    if (browsePly != null && url.searchParams.get('checkpoint20') === 'true') {
+      const { graphs } = await loadOwnerGraphForest(supabase, profile.id);
+      const games = graphs.length
+        ? await loadOpeningCheckpointGames(supabase, profile.id, chesscomUsername || profile.username)
+        : (await loadRecentOpeningForest(profile, chesscomUsername)).games;
+      const { countsByRoot, playedByRoot, totalGamesBySide } = buildOpeningCheckpointStats(games, graphs, browsePly);
+      return NextResponse.json({
+        checkpoint20ByRoot: Object.fromEntries(countsByRoot),
+        playedByRoot: Object.fromEntries(playedByRoot),
+        totalGamesBySide,
+      });
     }
 
     const summaries =
@@ -545,6 +558,7 @@ async function upsertForestDraft(
   }
 
   openingGraphCache.invalidate(profileId);
+  openingCheckpointGamesCache.invalidate(profileId);
 }
 
 function asTreeDraft(graph: OpeningGraphDraft): OpeningTreeDraft {
@@ -761,6 +775,7 @@ async function loadOwnerGraphForest(
 type RecentOpeningForest = {
   graphs: OpeningGraphDraft[];
   totalGames: number;
+  games: OpeningTreeBuildInput[];
 };
 
 async function loadRecentOpeningForest(
@@ -793,6 +808,7 @@ async function loadRecentOpeningForest(
     return {
       graphs: forest.graphs,
       totalGames: inputs.length,
+      games: inputs,
     };
   });
 
@@ -863,7 +879,7 @@ async function fetchRecentDynamicTreeSummaries(
 ): Promise<OpeningTreeSummary[]> {
   const persisted = await loadOwnerGraphForest(supabase, profile.id);
 
-  if (persisted.graphs.length > 0 && hasOpeningGraphOutcomeCoverage(persisted.graphs)) {
+  if (persisted.graphs.length > 0) {
     const progressMap = new Map(
       [...persisted.progress.entries()].map(([nodeId, entry]) => [
         nodeId,
@@ -899,86 +915,45 @@ async function fetchRecentDynamicTreeSummaries(
     ]),
   );
 
-  const summaries = buildRecentDynamicBrowseSummaries(graphs, browsePly, progressMap, totalGames);
-
-  if (persisted.graphs.length > 0) {
-    return attachPrecomputedOpeningEvals(summaries, persisted.graphs);
-  }
-
-  return attachRecentLineEvals(summaries);
+  return buildRecentDynamicBrowseSummaries(graphs, browsePly, progressMap, totalGames);
 }
 
-async function attachRecentLineEvals(summaries: OpeningTreeSummary[]): Promise<OpeningTreeSummary[]> {
-  const candidates = summaries
-    .filter((summary) => summary.rootUci.length > 0)
-    .filter((summary) => summary.rootUci.length <= LINES_EARLY_OPENING_MAX_PLY)
-    .slice(0, MAX_RECENT_LINE_EVALS);
+async function loadOpeningCheckpointGames(
+  supabase: ReturnType<typeof createAdminClient>,
+  profileId: string,
+  username: string,
+) {
+  const { value } = await openingCheckpointGamesCache.get(profileId, async () => {
+    const { data: decks, error } = await supabase
+      .from('decks')
+      .select('id')
+      .eq('owner_profile_id', profileId)
+      .eq('is_active', true);
+    if (error) throw new Error(error.message);
+    if (!decks?.length) return [];
 
-  if (candidates.length === 0) {
-    return summaries;
-  }
-
-  let sessions: Awaited<ReturnType<typeof getStockfishSessionPool>>;
-
-  try {
-    sessions = await getStockfishSessionPool();
-  } catch {
-    return summaries;
-  }
-
-  const evalById = new Map<string, number>();
-
-  await Promise.all(
-    candidates.map(async (summary, index) => {
-      const fen = fenAfterUciMoves(summary.rootUci);
-
-      if (!fen) {
-        return;
-      }
-
-      const session = sessions[index % sessions.length];
-
-      try {
-        const analysis = await session.analyze({
-          fen,
-          depth: RECENT_LINE_EVAL_DEPTH,
-          multipv: 1,
-        });
-        const score = analysis.whitePerspective;
-
-        if (score?.type === 'cp') {
-          evalById.set(summary.id, score.value);
-        } else if (score?.type === 'mate') {
-          evalById.set(summary.id, score.value > 0 ? 100_000 : -100_000);
-        }
-      } catch {
-        // Missing eval should not block the list.
-      }
-    }),
-  );
-
-  return summaries.map((summary) => ({
-    ...summary,
-    openingEvalCp: evalById.get(summary.id) ?? summary.openingEvalCp ?? null,
-  }));
-}
-
-function fenAfterUciMoves(ucis: string[]) {
-  const chess = new Chess();
-
-  for (const uci of ucis) {
-    try {
-      chess.move({
-        from: uci.slice(0, 2),
-        to: uci.slice(2, 4),
-        ...(uci[4] ? { promotion: uci[4] } : {}),
-      });
-    } catch {
-      return null;
-    }
-  }
-
-  return chess.fen();
+    const rows = await fetchAllRows(supabase, 'opening_lines', 'id,name,side,moves', (query) =>
+      query.in(
+        'deck_id',
+        decks.map((deck) => String(deck.id)),
+      ),
+    );
+    return buildInputsFromRows(
+      rows.filter((row) => /^recent-.+-\d+$/.test(String(row.id))),
+      [],
+    );
+  });
+  const prefix = `recent-${username.toLowerCase()}-`;
+  // The recent-deck builder stores the opponent's color in opening_lines.side.
+  return value
+    .filter((game) => game.id.startsWith(prefix))
+    .map(
+      (game) =>
+        ({
+          ...game,
+          trainSide: game.trainSide === 'white' ? 'black' : 'white',
+        }) satisfies OpeningTreeBuildInput,
+    );
 }
 
 async function fetchProjectedTreeAtFenKey(
@@ -1353,7 +1328,7 @@ type OpeningTablePagedQuery = ReturnType<
 
 async function fetchAllRows<T extends Record<string, unknown>>(
   supabase: ReturnType<typeof createAdminClient>,
-  table: 'opening_nodes' | 'opening_edges',
+  table: 'opening_nodes' | 'opening_edges' | 'opening_lines',
   select: string,
   applyFilter: (query: OpeningTablePagedQuery) => OpeningTablePagedQuery,
 ) {

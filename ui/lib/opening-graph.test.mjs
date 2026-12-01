@@ -5,6 +5,7 @@ import {
   attachPrecomputedOpeningEvals,
   buildCatalogEntries,
   buildDynamicCatalogEntries,
+  buildOpeningCheckpointStats,
   buildOpeningGraphForest,
   buildOpeningGraphId,
   buildOpeningNodeId,
@@ -596,4 +597,25 @@ test('resolveOpeningTreeRootPly clamps forced plies to the requested value below
   assert.equal(resolveOpeningTreeRootPly({ rootPly: 4, rootSan: ['e4', 'e5', 'Nf3', 'Nc6'] }, 3), 3);
   assert.equal(resolveOpeningTreeRootPly({ rootPly: 4, rootSan: ['e4', 'e5', 'Nf3', 'Nc6'] }, 4), 4);
   assert.equal(resolveOpeningTreeRootPly({ rootPly: 4, rootSan: ['e4', 'e5', 'Nf3', 'Nc6'] }, 6), 4);
+});
+
+test('opening checkpoint weights actual games at ply 20 from the training side', () => {
+  const moves = 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7'.split(' ');
+  const white = { id: 'white', name: 'White', trainSide: 'white', moves, source: 'recent_game', count: 3 };
+  const black = { ...white, id: 'black', trainSide: 'black', count: 2 };
+  const unevaluated = { ...white, id: 'missing', count: 1, moves: [...moves.slice(0, 19), 'Nc6'] };
+  const short = { ...white, id: 'short', moves: moves.slice(0, 19), count: 10 };
+  const card = { ...white, id: 'card', source: 'card', count: 10 };
+  const games = [white, black, unevaluated, short, card];
+  const { graphs } = buildOpeningGraphForest(games, { ownerProfileId: 'profile', targetDepth: 22 });
+  const whiteGraph = graphs.find((graph) => graph.trainSide === 'white');
+  const checkpoint = whiteGraph.nodes.find((node) => node.ply === 20 && node.recentGames === 3);
+  checkpoint.evalCp = 42;
+  const stats = buildOpeningCheckpointStats(games, graphs, 2);
+  assert.deepEqual(stats.playedByRoot.get('e2e4 e7e5'), { white: 14, black: 2 });
+  assert.deepEqual(stats.totalGamesBySide, { white: 14, black: 2 });
+  assert.deepEqual(stats.countsByRoot.get('e2e4 e7e5'), {
+    white: { eligible: 4, evaluated: 3, positive: 3, negative: 0 },
+    black: { eligible: 2, evaluated: 2, positive: 0, negative: 2 },
+  });
 });

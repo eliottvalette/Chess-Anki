@@ -473,7 +473,7 @@ export const LinesPanel = memo(function LinesPanel({
             />
           ) : null}
           {catalogTrees.length === 0 ? (
-            loadingKind ? null : (
+            loadingKind || actionError ? null : (
               <p className="m-0 text-sm leading-[1.45] text-(--text-muted)">
                 Import your recent games to build opening graphs, then browse them at any ply depth.
               </p>
@@ -504,7 +504,8 @@ export const LinesPanel = memo(function LinesPanel({
                       : 'bg-[rgba(168,216,160,0.025)] hover:bg-[rgba(168,216,160,0.045)]';
                     const evalFillPercent =
                       tree.openingEvalCp == null ? null : formatOpeningEvalFillPercent(tree.openingEvalCp);
-                    const outcomeBar = formatLineOutcomeBar(tree);
+                    const outcomeBar = formatSideOutcomeBar(tree, trainSide);
+                    const presence = tree.presenceBySide?.[trainSide];
 
                     return (
                       <button
@@ -515,24 +516,10 @@ export const LinesPanel = memo(function LinesPanel({
                           event.preventDefault();
                           onPreviewTreeRoot(tree);
                         }}
-                        title={outcomeBar?.title}
+                        title={outcomeBar.title}
                         type="button"
                       >
-                        {outcomeBar ? (
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[rgba(0,0,0,0.82)]"
-                          >
-                            <span
-                              className="absolute left-0 top-0 block h-full bg-[rgba(88,188,121,0.92)]"
-                              style={{ width: `${outcomeBar.winPercent}%` }}
-                            />
-                            <span
-                              className="absolute right-0 top-0 block h-full bg-[rgba(225,82,92,0.92)]"
-                              style={{ width: `${outcomeBar.lossPercent}%` }}
-                            />
-                          </span>
-                        ) : null}
+                        <OutcomeBar bar={outcomeBar} position="top" />
                         <span className="flex min-w-0 items-start justify-between gap-2.5 w-full">
                           <strong className="min-w-0 text-[14px] font-normal leading-[1.25] text-[rgba(241,245,234,0.88)] wrap-anywhere">
                             {formatLinesTreeTitle(tree)}
@@ -542,11 +529,17 @@ export const LinesPanel = memo(function LinesPanel({
                           </span>
                         </span>
                         <span className="block text-[11px] leading-[1.35] text-(--text-muted)">
-                          {formatPresenceLabel(tree.presencePercent)}
+                          {presence?.total
+                            ? `${formatPresenceLabel((100 * presence.games) / presence.total)} as ${trainSide === 'white' ? 'White' : 'Black'}`
+                            : '— presence'}
                         </span>
                         <span className="grid grid-cols-2 gap-2.5 [&_span]:text-[10px] font-normal leading-none text-(--text-soft)">
-                          <span>{formatLineCount(tree.linesWhite ?? 0, 'white')}</span>
-                          <span>{formatLineCount(tree.linesBlack ?? 0, 'black')}</span>
+                          <span>
+                            {formatLineCount(tree.presenceBySide?.white.games ?? tree.linesWhite ?? 0, 'white')}
+                          </span>
+                          <span>
+                            {formatLineCount(tree.presenceBySide?.black.games ?? tree.linesBlack ?? 0, 'black')}
+                          </span>
                         </span>
                         {evalFillPercent != null ? (
                           <span
@@ -761,27 +754,27 @@ export const LinesPanel = memo(function LinesPanel({
 
 type OutcomeBarModel = {
   hasPresence: boolean;
-  winPercent: number;
-  lossPercent: number;
+  positivePercent: number;
+  negativePercent: number;
   title: string;
 };
 
-function OutcomeBar({ bar }: { bar: OutcomeBarModel }) {
+function OutcomeBar({ bar, position }: { bar: OutcomeBarModel; position?: 'top' }) {
   return (
     <span
       aria-hidden="true"
-      className="relative block h-px w-full overflow-hidden rounded-full bg-[rgba(241,245,234,0.22)]"
+      className={`${position === 'top' ? 'pointer-events-none absolute inset-x-0 top-0' : 'relative'} block h-0.5 w-full overflow-hidden rounded-full bg-[rgba(241,245,234,0.22)]`}
       title={bar.title}
     >
       {bar.hasPresence ? (
         <>
           <span
             className="absolute left-0 top-0 block h-full bg-[rgba(88,188,121,0.92)]"
-            style={{ width: `${bar.winPercent}%` }}
+            style={{ width: `${bar.positivePercent}%` }}
           />
           <span
             className="absolute right-0 top-0 block h-full bg-[rgba(225,82,92,0.92)]"
-            style={{ width: `${bar.lossPercent}%` }}
+            style={{ width: `${bar.negativePercent}%` }}
           />
         </>
       ) : null}
@@ -811,59 +804,30 @@ function formatLineCount(count: number, side: 'white' | 'black') {
   return `${count} ${count === 1 ? 'line' : 'lines'} ${side}`;
 }
 
-function formatLineOutcomeBar(tree: OpeningTreeSummary) {
-  const wins = Math.max(0, tree.winCount ?? 0);
-  const losses = Math.max(0, tree.lossCount ?? 0);
-  const draws = Math.max(0, tree.drawCount ?? 0);
-  const decisiveTotal = wins + losses;
-
-  if (decisiveTotal <= 0) {
-    return null;
-  }
-
-  const winPercent = Math.round((wins / decisiveTotal) * 10000) / 100;
-  const lossPercent = Math.round((100 - winPercent) * 100) / 100;
-
-  return {
-    hasPresence: true,
-    winPercent,
-    lossPercent,
-    title: `${wins} win${wins === 1 ? '' : 's'} · ${losses} loss${losses === 1 ? '' : 'es'}${
-      draws > 0 ? ` · ${draws} draw${draws === 1 ? '' : 's'}` : ''
-    }`,
-  };
+function formatSideOutcomeBar(tree: OpeningTreeSummary | null, side: 'white' | 'black') {
+  return formatCheckpointBar(tree, [side]);
 }
 
-function formatSideOutcomeBar(tree: OpeningTreeSummary | null, side: 'white' | 'black'): OutcomeBarModel {
-  const presence = Math.max(0, side === 'white' ? (tree?.linesWhite ?? 0) : (tree?.linesBlack ?? 0));
-  const wins = Math.max(0, side === 'white' ? (tree?.whiteWinCount ?? 0) : (tree?.blackWinCount ?? 0));
-  const losses = Math.max(0, side === 'white' ? (tree?.whiteLossCount ?? 0) : (tree?.blackLossCount ?? 0));
-  const draws = Math.max(0, side === 'white' ? (tree?.whiteDrawCount ?? 0) : (tree?.blackDrawCount ?? 0));
-  const decisiveTotal = wins + losses;
-  const sideLabel = side === 'white' ? 'White' : 'Black';
-
-  if (presence <= 0 || decisiveTotal <= 0) {
-    return {
-      hasPresence: false,
-      winPercent: 0,
-      lossPercent: 0,
-      title:
-        presence <= 0
-          ? `${sideLabel}: 0 games`
-          : `${sideLabel}: ${presence} game${presence === 1 ? '' : 's'} · ${draws} draw${draws === 1 ? '' : 's'}`,
-    };
+function formatCheckpointBar(tree: OpeningTreeSummary | null, sides: Array<'white' | 'black'>): OutcomeBarModel {
+  const totals = { eligible: 0, evaluated: 0, positive: 0, negative: 0 };
+  for (const side of sides) {
+    const counts = tree?.checkpoint20?.[side];
+    if (!counts) continue;
+    totals.eligible += counts.eligible;
+    totals.evaluated += counts.evaluated;
+    totals.positive += counts.positive;
+    totals.negative += counts.negative;
   }
 
-  const winPercent = Math.round((wins / decisiveTotal) * 10000) / 100;
-  const lossPercent = Math.round((100 - winPercent) * 100) / 100;
-
+  const { eligible, evaluated, positive, negative } = totals;
+  const positivePercent = eligible ? (100 * positive) / eligible : 0;
   return {
-    hasPresence: true,
-    winPercent,
-    lossPercent,
-    title: `${sideLabel}: ${wins} win${wins === 1 ? '' : 's'} · ${losses} loss${losses === 1 ? '' : 'es'}${
-      draws > 0 ? ` · ${draws} draw${draws === 1 ? '' : 's'}` : ''
-    }`,
+    hasPresence: evaluated > 0,
+    positivePercent,
+    negativePercent: eligible ? (100 * negative) / eligible : 0,
+    title: evaluated
+      ? `After 10 moves · ${positivePercent.toFixed(1)}% in your favor · ${positive} positive · ${negative} negative · ${evaluated - positive - negative} equal · ${evaluated}/${eligible} evaluated`
+      : 'No evaluations available after 10 moves',
   };
 }
 

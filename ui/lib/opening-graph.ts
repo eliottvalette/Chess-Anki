@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 
 import type {
+  OpeningCheckpointCounts,
   OpeningEdgeDraft,
   OpeningLibrary,
   OpeningMove,
@@ -161,19 +162,23 @@ export function collectReachableNodeIdsFromNode(
   startNodeId: string,
   edges: Array<{ fromNodeId: string; toNodeId: string }>,
 ): Set<string> {
+  const outgoingByNode = new Map<string, string[]>();
+  for (const edge of edges) {
+    const targets = outgoingByNode.get(edge.fromNodeId) ?? [];
+    targets.push(edge.toNodeId);
+    outgoingByNode.set(edge.fromNodeId, targets);
+  }
   const reachable = new Set<string>([startNodeId]);
   const queue = [startNodeId];
 
-  while (queue.length > 0) {
-    const currentId = queue.shift()!;
-
-    for (const edge of edges) {
-      if (edge.fromNodeId !== currentId || reachable.has(edge.toNodeId)) {
+  for (let index = 0; index < queue.length; index += 1) {
+    for (const targetId of outgoingByNode.get(queue[index]) ?? []) {
+      if (reachable.has(targetId)) {
         continue;
       }
 
-      reachable.add(edge.toNodeId);
-      queue.push(edge.toNodeId);
+      reachable.add(targetId);
+      queue.push(targetId);
     }
   }
 
@@ -608,6 +613,61 @@ export function attachPrecomputedOpeningEvals(
     ...summary,
     openingEvalCp: evalByFenKey.get(summary.rootFenKey) ?? summary.openingEvalCp ?? null,
   }));
+}
+
+export function buildOpeningCheckpointStats(
+  games: OpeningTreeBuildInput[],
+  graphs: OpeningGraphDraft[],
+  browsePly: number,
+) {
+  const evalByFen = new Map<string, number>();
+  for (const graph of graphs) {
+    for (const node of graph.nodes) {
+      if (node.evalCp != null && Number.isFinite(node.evalCp)) {
+        evalByFen.set(node.fenKey, node.evalCp);
+      }
+    }
+  }
+
+  const countsByRoot = new Map<string, Record<OpeningSide, OpeningCheckpointCounts>>();
+  const playedByRoot = new Map<string, Record<OpeningSide, number>>();
+  const totalGamesBySide = { white: 0, black: 0 };
+  for (const game of games) {
+    if (game.source !== 'recent_game') continue;
+    const weight = game.count ?? 1;
+    totalGamesBySide[game.trainSide] += weight;
+    if (game.moves.length < browsePly) continue;
+
+    const moves = parseSanMoves(game.moves.slice(0, Math.max(20, browsePly)));
+    if (moves.length < browsePly) continue;
+
+    const key = moves
+      .slice(0, browsePly)
+      .map((move) => move.uci)
+      .join(' ');
+    const played = playedByRoot.get(key) ?? { white: 0, black: 0 };
+    played[game.trainSide] += weight;
+    playedByRoot.set(key, played);
+    if (moves.length < 20) continue;
+
+    const counts = countsByRoot.get(key) ?? {
+      white: { eligible: 0, evaluated: 0, positive: 0, negative: 0 },
+      black: { eligible: 0, evaluated: 0, positive: 0, negative: 0 },
+    };
+    countsByRoot.set(key, counts);
+    const side = counts[game.trainSide];
+    side.eligible += weight;
+
+    const cp = evalByFen.get(normalizeOpeningFen(moves[19].fenAfter));
+    if (cp == null) continue;
+
+    side.evaluated += weight;
+    const playerCp = game.trainSide === 'white' ? cp : -cp;
+    if (playerCp > 0) side.positive += weight;
+    if (playerCp < 0) side.negative += weight;
+  }
+
+  return { countsByRoot, playedByRoot, totalGamesBySide };
 }
 
 export function findDynamicCatalogEntry(
