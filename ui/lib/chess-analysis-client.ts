@@ -757,6 +757,7 @@ export function classifyTimelineMoves(
       beforeExpected,
       afterExpected,
       expectedPointsLost,
+      classificationPointsLost: getClassificationPointsLoss(beforeCp, cpLossCp, ratingFlex),
       cpLossCp,
       beforeMate,
       afterMate,
@@ -1038,9 +1039,22 @@ function getExpectedPointsFromScore(score: PerspectiveScore | null | undefined, 
     return (color === 'w' ? score.value : -score.value) > 0 ? 1 : 0;
   }
 
-  const whiteChartValue = score.value / 100;
-  const perspectiveValue = color === 'w' ? whiteChartValue : -whiteChartValue;
-  return 1 / (1 + Math.exp(-perspectiveValue / 1.35));
+  return getExpectedPointsFromCp(color === 'w' ? score.value : -score.value);
+}
+
+function getExpectedPointsFromCp(cp: number) {
+  return 1 / (1 + Math.exp(-cp / 135));
+}
+
+function getClassificationPointsLoss(beforeCp: number | null, cpLossCp: number | null, ratingFlex: number) {
+  if (beforeCp == null || cpLossCp == null) {
+    return null;
+  }
+
+  const pointsLost = getExpectedPointsFromCp(beforeCp) - getExpectedPointsFromCp(beforeCp - cpLossCp);
+  // Preserve a penalty for substantial losses after the expected-score curve has flattened.
+  const mistakeFloor = beforeCp <= -100 && cpLossCp >= 55 ? 0.11 + ratingFlex : 0;
+  return Math.max(pointsLost, mistakeFloor);
 }
 
 export function getScoreCpForColor(analysis: AnalysisResult | null | undefined, color: 'w' | 'b') {
@@ -1185,6 +1199,7 @@ export function classifyReviewCategory({
   beforeExpected,
   afterExpected,
   expectedPointsLost,
+  classificationPointsLost,
   cpLossCp,
   beforeMate,
   afterMate,
@@ -1201,6 +1216,7 @@ export function classifyReviewCategory({
   beforeExpected: number | null;
   afterExpected: number | null;
   expectedPointsLost: number | null;
+  classificationPointsLost?: number | null;
   cpLossCp: number | null;
   beforeMate: number | null;
   afterMate: number | null;
@@ -1245,23 +1261,24 @@ export function classifyReviewCategory({
       return 'best';
     }
 
-    if (expectedPointsLost <= 0.0005 || (cpLossCp != null && cpLossCp <= 12 + Math.round(ratingFlex * 200))) {
+    const pointsLost = classificationPointsLost ?? expectedPointsLost;
+    if (pointsLost <= 0.0005 || (cpLossCp != null && cpLossCp <= 12 + Math.round(ratingFlex * 200))) {
       return 'excellent';
     }
 
-    if (expectedPointsLost <= 0.02 + ratingFlex) {
+    if (pointsLost <= 0.02 + ratingFlex) {
       return 'excellent';
     }
 
-    if (expectedPointsLost <= 0.05 + ratingFlex) {
+    if (pointsLost <= 0.05 + ratingFlex) {
       return 'good';
     }
 
-    if (expectedPointsLost <= 0.1 + ratingFlex) {
+    if (pointsLost <= 0.1 + ratingFlex) {
       return 'inaccuracy';
     }
 
-    if (expectedPointsLost <= 0.2 + ratingFlex) {
+    if (pointsLost <= 0.2 + ratingFlex) {
       return missedWinningChance ? 'miss' : 'mistake';
     }
 

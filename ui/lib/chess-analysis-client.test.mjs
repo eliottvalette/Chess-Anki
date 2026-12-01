@@ -12,6 +12,26 @@ import {
   reviewCategoryMeta,
 } from './chess-analysis-client.ts';
 
+test('classifyReviewCategory uses the classification loss when expected score has saturated', () => {
+  const category = classifyReviewCategory({
+    san: 'Ng4',
+    bestMovePlayed: false,
+    sacrifice: false,
+    afterWinning: false,
+    beforeCompletelyWinning: false,
+    beforeExpected: 0,
+    afterExpected: 0,
+    expectedPointsLost: 0,
+    classificationPointsLost: 0.125,
+    cpLossCp: 155,
+    beforeMate: null,
+    afterMate: null,
+    secondBestGapCp: null,
+    ratingFlex: 0.015,
+  });
+  assert.equal(category, 'mistake');
+});
+
 test('classifyReviewCategory marks Scotch d4 as book from bundled opening data', () => {
   assert.equal(
     classifyReviewCategory({
