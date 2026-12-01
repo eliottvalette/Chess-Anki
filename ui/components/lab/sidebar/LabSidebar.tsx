@@ -119,6 +119,9 @@ export function LabSidebar() {
               timelineLoading={lab.labState.timelineLoading}
               timelineProgress={lab.labState.timelineProgress}
               timelineReviews={lab.timelineReviews}
+              metadata={lab.labState.metadata}
+              whiteAvatarUrl={lab.labState.whiteAvatarUrl}
+              blackAvatarUrl={lab.labState.blackAvatarUrl}
               whiteReviewName={lab.whiteReviewName}
             />
           ) : !lab.labState.trainingProfile ? (

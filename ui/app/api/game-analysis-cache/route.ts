@@ -7,7 +7,8 @@ export const runtime = 'nodejs';
 
 type CachedAnalysisPayload = {
   quality?: 'refined';
-  version?: number;
+  version?: string;
+  profileKey?: string;
   preMoveAnalyses?: AnalysisResult[];
   timelineAnalyses?: AnalysisResult[];
   updatedAt?: string;
@@ -102,7 +103,8 @@ function normalizeAnalysis(analysis: CachedAnalysisPayload | null | undefined) {
 
   return {
     quality: 'refined',
-    version: typeof analysis.version === 'number' ? analysis.version : undefined,
+    version: typeof analysis.version === 'string' ? analysis.version : undefined,
+    profileKey: typeof analysis.profileKey === 'string' ? analysis.profileKey : undefined,
     preMoveAnalyses: analysis.preMoveAnalyses,
     timelineAnalyses: analysis.timelineAnalyses,
     updatedAt: new Date().toISOString(),

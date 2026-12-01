@@ -93,9 +93,11 @@ function OpeningTreeGraphAutoFollow({
 
 import type { AnalysisLine, AnalysisResult } from '@/lib/analysis-types';
 import {
+  buildGameReview,
   type filterReviewMoments,
   formatBestMove,
   formatPrincipalVariation,
+  type GameMetadata,
   type ReviewCategory,
   reviewCategoryMeta,
   type StoredMove,
@@ -1096,8 +1098,14 @@ function buildOpeningTreeGraphEdges(
     });
 }
 
+const reviewNavigationClass =
+  'box-border flex min-h-[40px] w-full min-w-0 items-center justify-center self-stretch rounded-[6px] border px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+
 export function ReviewPanel({
   activeReviewMoment,
+  metadata,
+  whiteAvatarUrl,
+  blackAvatarUrl,
   blackReviewName,
   chesscomUsername,
   goToReviewMoment,
@@ -1136,6 +1144,9 @@ export function ReviewPanel({
   timelineReviews,
   whiteReviewName,
 }: {
+  metadata: GameMetadata | null;
+  whiteAvatarUrl: string | null;
+  blackAvatarUrl: string | null;
   activeReviewMoment: ReturnType<typeof filterReviewMoments>[number] | null;
   blackReviewName: string;
   chesscomUsername: string;
@@ -1183,6 +1194,9 @@ export function ReviewPanel({
 }) {
   const reviewPanelProps = {
     activeReviewMoment,
+    metadata,
+    whiteAvatarUrl,
+    blackAvatarUrl,
     blackReviewName,
     chesscomUsername,
     goToReviewMoment,
@@ -1228,7 +1242,7 @@ export function ReviewPanel({
     <div className="min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)] gap-[10px]">
       <section className="min-h-0 flex-[0_0_auto]">
         <button
-          className={`box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-[rgba(255,141,145,0.2)] bg-[rgba(255,141,145,0.04)] px-3.5 text-xs font-medium text-(--danger) transition-[background-color,color] duration-150 hover:bg-[rgba(255,141,145,0.08)] disabled:cursor-not-allowed disabled:opacity-50 w-full min-w-0 self-stretch`}
+          className={`${reviewNavigationClass} border-[rgba(255,141,145,0.2)] bg-[rgba(255,141,145,0.04)] text-(--danger) hover:bg-[rgba(255,141,145,0.08)]`}
           onClick={onBack}
           type="button"
         >
@@ -1552,6 +1566,9 @@ export function AnalyzePanel({
 
 export function GameReviewPanel({
   activeReviewMoment,
+  metadata,
+  whiteAvatarUrl,
+  blackAvatarUrl,
   blackReviewName,
   chesscomUsername,
   goToReviewMoment,
@@ -1589,6 +1606,9 @@ export function GameReviewPanel({
   timelineReviews,
   whiteReviewName,
 }: {
+  metadata: GameMetadata | null;
+  whiteAvatarUrl: string | null;
+  blackAvatarUrl: string | null;
   activeReviewMoment: ReturnType<typeof filterReviewMoments>[number] | null;
   blackReviewName: string;
   chesscomUsername: string;
@@ -1633,6 +1653,8 @@ export function GameReviewPanel({
   timelineReviews: TimelineReview[];
   whiteReviewName: string;
 }) {
+  const [showMoves, setShowMoves] = useState(false);
+  const summary = useMemo(() => buildGameReview(timelineReviews, metadata), [timelineReviews, metadata]);
   const historyScrollRef = useRef<HTMLDivElement | null>(null);
   const activeRowRef = useRef<HTMLTableRowElement | null>(null);
   const currentReview = historyIndex > 0 ? (timelineReviews[historyIndex - 1] ?? null) : null;
@@ -1670,7 +1692,7 @@ export function GameReviewPanel({
 
     const scrollTop = scroller.scrollTop + activeRow.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     scroller.scrollTo({ top: scrollTop });
-  }, [displayActivePly, hasLoadedGame]);
+  }, [displayActivePly, hasLoadedGame, showMoves]);
 
   if (!hasLoadedGame) {
     return (
@@ -1777,8 +1799,140 @@ export function GameReviewPanel({
     );
   }
 
+  const timeline = (
+    <ReviewTimelineStrip
+      historyIndex={historyIndex}
+      jumpToIndex={(ply) => {
+        jumpToIndex(ply);
+        setShowMoves(true);
+      }}
+      moveHistoryLength={moveHistoryLength}
+      timelineAnalyses={timelineAnalyses}
+      timelineAnalysesLength={timelineAnalysesLength}
+      timelineError={timelineError}
+      timelineLoading={timelineLoading}
+      timelineProgress={timelineProgress}
+      timelineReviews={timelineReviews}
+    />
+  );
+
+  if (!showMoves) {
+    const players = [
+      { side: 'white', name: whiteReviewName, avatar: whiteAvatarUrl },
+      { side: 'black', name: blackReviewName, avatar: blackAvatarUrl },
+    ] as const;
+    const categories: ReviewCategory[] = [
+      'brilliant',
+      'great',
+      'book',
+      'best',
+      'excellent',
+      'inaccuracy',
+      'mistake',
+      'miss',
+      'blunder',
+    ];
+
+    return (
+      <section className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-3" aria-label="Game review highlights">
+        <div className="min-h-0 space-y-3 overflow-y-auto">
+          {timeline}
+          <table className="w-full table-fixed border-collapse text-sm tabular-nums">
+            <thead>
+              <tr className="text-(--text)">
+                <td />
+                {players.map(({ side, name }) => (
+                  <th key={side} scope="col" className="truncate pb-1 font-medium" title={name}>
+                    {name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="text-center">
+              <tr>
+                <th scope="row" className="py-2 text-left font-normal text-(--text-soft)">
+                  Players
+                </th>
+                {players.map(({ side, avatar }) => (
+                  <td key={side}>
+                    {avatar ? (
+                      <span
+                        aria-hidden="true"
+                        className="mx-auto block size-9 rounded-md bg-cover bg-center"
+                        style={{ backgroundImage: `url(${JSON.stringify(avatar)})` }}
+                      />
+                    ) : (
+                      <span aria-label={side} className="text-xl">
+                        {side === 'white' ? '♔' : '♚'}
+                      </span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr className="border-b border-white/10 text-(--text)">
+                <th scope="row" className="py-2 text-left font-normal">
+                  Accuracy
+                </th>
+                {players.map(({ side }) => (
+                  <td key={side} className="text-lg">
+                    {summary.accuracy[side]?.toFixed(1) ?? '—'}
+                  </td>
+                ))}
+              </tr>
+              {categories.map((category) => {
+                const { label, color } = reviewCategoryMeta[category];
+                return (
+                  <tr key={category} className="odd:bg-white/4">
+                    <th scope="row" className="py-1.5 text-left font-normal">
+                      <span
+                        className="mr-2 inline-block size-1.5 rounded-sm"
+                        style={{ backgroundColor: color }}
+                        aria-hidden="true"
+                      />
+                      {label}
+                    </th>
+                    {players.map(({ side }) => (
+                      <td key={side} style={{ color }}>
+                        {timelineReviews.length ? summary.counts[side][category] : '—'}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+              <tr className="border-y border-white/10 text-(--text)">
+                <th
+                  scope="row"
+                  className="py-2 text-left font-normal"
+                  title="Estimated performance rating for this game"
+                >
+                  Game Rating
+                </th>
+                {players.map(({ side }) => (
+                  <td key={side} className="text-lg">
+                    {summary.gameRating[side] ?? '—'}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+          <section className="border-b border-white/10 pb-2 text-sm">
+            <h3 className="mb-2 font-medium text-(--text)">Advanced Stats</h3>
+            <ReviewAdvancedStats reviews={timelineReviews} />
+          </section>
+        </div>
+        <button
+          className={`${reviewNavigationClass} border-(--accent)/25 bg-(--accent)/5 text-(--accent) hover:bg-(--accent)/12`}
+          type="button"
+          onClick={() => setShowMoves(true)}
+        >
+          Move by Move
+        </button>
+      </section>
+    );
+  }
+
   return (
-    <section className="min-h-0 h-full grid grid-rows-[clamp(132px,16svh,148px)_minmax(0,1fr)_clamp(44px,8svh,62px)] gap-[10px] overflow-hidden">
+    <section className="min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)_62px_auto] gap-[10px] overflow-hidden">
       <div className="flex flex-col gap-2 pb-3 border-b border-[rgba(226,238,220,0.06)] shrink-0 mt-1">
         <div className="min-w-0 flex items-center justify-between gap-[14px] text-(--text) text-[15px] overflow-hidden text-ellipsis whitespace-nowrap">
           <div className="min-w-0 flex items-center gap-[8px] text-[rgba(241,245,234,0.88)] text-[14px] font-normal overflow-hidden text-ellipsis whitespace-nowrap">
@@ -1793,18 +1947,15 @@ export function GameReviewPanel({
               <span className="shrink-0 text-[11px] font-normal text-[rgba(241,245,234,0.42)]">Review</span>
             )}
             <strong className="font-medium text-[15px]">
-              {coachReview ? coachReview.moveLabel : `${whiteReviewName} vs ${blackReviewName}`}
+              {coachReview
+                ? [coachReview.moveLabel, coachReview.label].filter(Boolean).join(' · ')
+                : `${whiteReviewName} vs ${blackReviewName}`}
             </strong>
           </div>
           <span className="text-[12px] leading-[1.45] text-[rgba(241,245,234,0.42)]">
-            {timelineLoading ? formatTimelineProgress(timelineProgress) : `${reviewMoments.length} moments`}
+            {coachReview ? formatReviewEvaluation(coachReview) : '—'}
           </span>
         </div>
-        {coachReview ? (
-          <p className="m-0 min-h-[calc(13px*1.3*2)] text-[rgba(241,245,234,0.62)] text-[13px] leading-[1.3] box line-clamp-2 [-webkit-box-orient:vertical] overflow-hidden">
-            {compactCoachText(coachReview)}
-          </p>
-        ) : null}
         <div className="grid grid-cols-2 gap-2 mt-1">
           <button
             className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-[rgba(138,227,193,0.1)] px-3 text-[13px] font-medium text-[#8AE3C1] transition-[background-color,color] duration-150 hover:bg-[rgba(138,227,193,0.18)] disabled:cursor-not-allowed disabled:opacity-50 w-full"
@@ -1817,7 +1968,7 @@ export function GameReviewPanel({
             disabled={!coachReview?.bestMoveSan}
             type="button"
           >
-            Show Best
+            Best
           </button>
           <button
             className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-[rgba(152,184,255,0.1)] px-3 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,color] duration-150 hover:bg-[rgba(152,184,255,0.18)] disabled:cursor-not-allowed disabled:opacity-50 w-full"
@@ -1874,21 +2025,18 @@ export function GameReviewPanel({
                 </tr>
               );
             })}
+            {metadata?.result && metadata.result !== '*' && (
+              <tr>
+                <td colSpan={5} className="py-2 text-center text-sm text-(--text-soft)">
+                  {metadata.result}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
 
-      <ReviewTimelineStrip
-        historyIndex={historyIndex}
-        jumpToIndex={jumpToIndex}
-        moveHistoryLength={moveHistoryLength}
-        timelineAnalyses={timelineAnalyses}
-        timelineAnalysesLength={timelineAnalysesLength}
-        timelineError={timelineError}
-        timelineLoading={timelineLoading}
-        timelineProgress={timelineProgress}
-        timelineReviews={timelineReviews}
-      />
+      {timeline}
 
       {hasLoadedGame ? (
         <ReviewSaveDeckPanel
@@ -1904,6 +2052,77 @@ export function GameReviewPanel({
         />
       ) : null}
     </section>
+  );
+}
+
+function formatReviewEvaluation(review: TimelineReview) {
+  const sign = review.color === 'w' ? 1 : -1;
+  if (review.afterMate != null) {
+    const mate = review.afterMate * sign;
+    return `${mate < 0 ? '−' : ''}M${Math.abs(mate)}`;
+  }
+  return review.afterCp == null ? '—' : ((review.afterCp * sign) / 100).toFixed(2);
+}
+
+function ReviewAdvancedStats({ reviews }: { reviews: TimelineReview[] }) {
+  const stats = useMemo(() => {
+    const opening: TimelineReview[] = [];
+    const tactics: TimelineReview[] = [];
+    const strategy: TimelineReview[] = [];
+    const endgame: TimelineReview[] = [];
+
+    for (const review of reviews) {
+      // Use remaining non-pawn material as a phase proxy.
+      const position = review.fenBefore.split(' ')[0];
+      const nonPawnPieces = position.match(/[qrbn]/gi)?.length ?? 0;
+      if (nonPawnPieces <= 6) {
+        endgame.push(review);
+      } else if (review.ply <= 20) {
+        opening.push(review);
+      } else if (review.isKeyMoment) {
+        tactics.push(review);
+      } else {
+        strategy.push(review);
+      }
+    }
+
+    return [
+      { label: 'Opening', definition: 'First 10 moves outside the endgame', moves: opening },
+      { label: 'Tactics', definition: 'Key moments in the middlegame', moves: tactics },
+      { label: 'Strategy', definition: 'Other middlegame moves', moves: strategy },
+      {
+        label: 'Endgame',
+        definition: 'Positions with at most six queens, rooks, bishops or knights total',
+        moves: endgame,
+      },
+    ].map(({ label, definition, moves }) => ({
+      label,
+      definition,
+      accuracy: buildGameReview(moves, null).accuracy,
+    }));
+  }, [reviews]);
+
+  return (
+    <table className="w-full table-fixed text-center tabular-nums" aria-label="Accuracy by phase and move type">
+      <thead>
+        <tr className="text-xs text-(--text-soft)">
+          <td />
+          <th scope="col">White</th>
+          <th scope="col">Black</th>
+        </tr>
+      </thead>
+      <tbody>
+        {stats.map(({ label, definition, accuracy }) => (
+          <tr key={label} className="odd:bg-white/4">
+            <th scope="row" className="py-1.5 text-left font-normal" title={definition}>
+              {label}
+            </th>
+            <td>{accuracy.white == null ? '—' : `${accuracy.white.toFixed(1)}%`}</td>
+            <td>{accuracy.black == null ? '—' : `${accuracy.black.toFixed(1)}%`}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -2201,34 +2420,6 @@ function getTimelineProgressValue(progress: number | null) {
   }
 
   return Math.max(0, Math.min(100, Math.round(progress)));
-}
-
-function compactCoachText(review: TimelineReview) {
-  if (
-    review.category === 'forced' ||
-    review.beforeMate != null ||
-    review.afterMate != null ||
-    review.san.includes('#')
-  ) {
-    return review.coachText;
-  }
-
-  if (review.category === 'book') {
-    return `${review.moveLabel} stays in book.`;
-  }
-
-  if (review.category === 'best') {
-    return `${review.moveLabel} matches the engine's top move.`;
-  }
-
-  if (
-    (review.category === 'mistake' || review.category === 'blunder' || review.category === 'inaccuracy') &&
-    review.bestMoveSan
-  ) {
-    return `${review.moveLabel} is ${review.label?.toLowerCase() ?? 'imprecise'}. Best was ${review.bestMoveSan}.`;
-  }
-
-  return review.coachText;
 }
 
 function getReviewDotColor(review: TimelineReview | null) {
