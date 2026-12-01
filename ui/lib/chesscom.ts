@@ -22,6 +22,7 @@ export type ChessComRecentGameSummary = {
   timeControl: string | null;
   moveCount: number;
   outcome: 'win' | 'loss' | 'draw' | 'unknown';
+  accuracies: { white: number | null; black: number | null };
   pgn: string;
 };
 
@@ -52,6 +53,7 @@ export type RawChessComGame = {
   time_control?: string;
   white?: RawChessComPlayer;
   black?: RawChessComPlayer;
+  accuracies?: { white?: number; black?: number } | null;
 };
 
 const ARCHIVE_FETCH_CONCURRENCY = 2;
@@ -181,8 +183,16 @@ export function toGameSummary(
     timeControl: typeof game.time_control === 'string' ? game.time_control : null,
     moveCount: countMovesFromPgn(game.pgn),
     outcome: inferOutcome(player?.result ?? null, extractTag(game.pgn, 'Result')),
+    accuracies: {
+      white: normalizeAccuracy(game.accuracies?.white),
+      black: normalizeAccuracy(game.accuracies?.black),
+    },
     pgn: typeof game.pgn === 'string' ? game.pgn : '',
   };
+}
+
+function normalizeAccuracy(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 }
 
 export function extractTag(pgn: string | null | undefined, tagName: string) {

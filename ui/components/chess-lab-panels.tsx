@@ -1124,6 +1124,7 @@ export function ReviewPanel({
   recentGamesError,
   recentGamesHasMore,
   recentGamesLoading,
+  preloadingGameLink,
   recentGameTimeClass,
   reviewDeckSaveStatus,
   reviewMoments,
@@ -1172,6 +1173,7 @@ export function ReviewPanel({
   recentGamesError: string;
   recentGamesHasMore: boolean;
   recentGamesLoading: boolean;
+  preloadingGameLink: string | null;
   recentGameTimeClass: ChessComRecentGameTimeClass;
   reviewDeckSaveStatus: string;
   reviewMoments: ReturnType<typeof filterReviewMoments>;
@@ -1213,6 +1215,7 @@ export function ReviewPanel({
     recentGamesError,
     recentGamesHasMore,
     recentGamesLoading,
+    preloadingGameLink,
     recentGameTimeClass,
     reviewDeckSaveStatus,
     reviewMoments,
@@ -1586,6 +1589,7 @@ export function GameReviewPanel({
   recentGamesError,
   recentGamesHasMore,
   recentGamesLoading,
+  preloadingGameLink,
   recentGameTimeClass,
   reviewDeckSaveStatus,
   reviewMoments,
@@ -1633,6 +1637,7 @@ export function GameReviewPanel({
   recentGamesError: string;
   recentGamesHasMore: boolean;
   recentGamesLoading: boolean;
+  preloadingGameLink: string | null;
   recentGameTimeClass: ChessComRecentGameTimeClass;
   reviewDeckSaveStatus: string;
   reviewMoments: ReturnType<typeof filterReviewMoments>;
@@ -1760,23 +1765,45 @@ export function GameReviewPanel({
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden pr-[3px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {recentGames.map((game) => (
                 <button
-                  className={`grid min-h-[44px] min-w-0 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-[rgba(226,238,220,0.04)] bg-[rgba(168,216,160,0.025)] px-2 py-2 text-[13px] transition-[background-color] duration-150 hover:bg-[rgba(168,216,160,0.045)] disabled:cursor-not-allowed disabled:opacity-50`}
+                  className={`grid min-h-[44px] min-w-0 w-full grid-cols-[7ch_minmax(0,1fr)_5.5ch_8ch] items-center gap-x-2.5 tabular-nums border-b border-[rgba(226,238,220,0.04)] bg-[rgba(168,216,160,0.025)] px-2 py-2 text-[13px] transition-[background-color] duration-150 hover:bg-[rgba(168,216,160,0.045)] disabled:cursor-not-allowed disabled:opacity-50`}
                   key={game.link}
                   onClick={() => loadRecentGame(game)}
                   type="button"
                 >
                   <span
-                    className={`justify-self-start text-left text-[12px] ${game.outcome === 'win' ? 'text-[rgba(138,227,193,0.6)]' : game.outcome === 'loss' ? 'text-[rgba(255,141,145,0.6)]' : 'text-[rgba(241,245,234,0.42)]'}`}
+                    className={`min-w-0 truncate text-left text-[12px] ${game.outcome === 'win' ? 'text-[rgba(138,227,193,0.6)]' : game.outcome === 'loss' ? 'text-[rgba(255,141,145,0.6)]' : 'text-[rgba(241,245,234,0.42)]'}`}
                   >
                     {formatRecentGameAge(game)}
                   </span>
                   <span
-                    className={`min-w-0 justify-self-center truncate text-center text-[13px] font-normal ${game.outcome === 'win' ? 'text-[#8AE3C1]' : game.outcome === 'loss' ? 'text-[#FF8D91]' : 'text-[rgba(241,245,234,0.85)]'}`}
+                    className={`min-w-0 truncate text-left text-[13px] font-normal ${game.outcome === 'win' ? 'text-[#8AE3C1]' : game.outcome === 'loss' ? 'text-[#FF8D91]' : 'text-[rgba(241,245,234,0.85)]'}`}
                   >
                     {formatRecentGamePlayers(game)}
                   </span>
                   <span
-                    className={`justify-self-end text-right text-[12px] ${game.outcome === 'win' ? 'text-[rgba(138,227,193,0.6)]' : game.outcome === 'loss' ? 'text-[rgba(255,141,145,0.6)]' : 'text-[rgba(241,245,234,0.42)]'}`}
+                    className="flex flex-col items-start text-left text-[12px] leading-[1.2] tabular-nums"
+                    aria-label="Accuracy, white then black"
+                  >
+                    {game.link === preloadingGameLink &&
+                    game.accuracies.white == null &&
+                    game.accuracies.black == null ? (
+                      <span className="grid h-[2.4em] w-full place-items-center" role="status">
+                        <span
+                          aria-hidden="true"
+                          className="size-3.5 rounded-full border-2 border-[rgba(168,216,160,0.22)] border-t-[#A8D8A0] motion-safe:animate-spin"
+                        />
+                        <span className="sr-only">Analyzing game</span>
+                      </span>
+                    ) : (
+                      (['white', 'black'] as const).map((side) => (
+                        <span key={side} className={recentGameAccuracyColor(game, side)}>
+                          {game.accuracies[side] == null ? '—' : `${game.accuracies[side].toFixed(1)}%`}
+                        </span>
+                      ))
+                    )}
+                  </span>
+                  <span
+                    className={`min-w-0 truncate text-left text-[12px] ${game.outcome === 'win' ? 'text-[rgba(138,227,193,0.6)]' : game.outcome === 'loss' ? 'text-[rgba(255,141,145,0.6)]' : 'text-[rgba(241,245,234,0.42)]'}`}
                   >
                     {game.moveCount ? `${game.moveCount} moves` : '-'}
                   </span>
@@ -2463,6 +2490,18 @@ function formatRecentGamePlayers(game: ChessComRecentGameSummary) {
   const player = game.playerUsername ?? 'You';
   const opponent = game.opponentUsername ?? 'opponent';
   return game.playerColor === 'black' ? `${opponent} vs ${player}` : `${player} vs ${opponent}`;
+}
+
+function recentGameAccuracyColor(game: ChessComRecentGameSummary, side: 'white' | 'black') {
+  if (
+    game.accuracies[side] == null ||
+    game.playerColor === 'unknown' ||
+    (game.outcome !== 'win' && game.outcome !== 'loss')
+  ) {
+    return 'text-[rgba(241,245,234,0.42)]';
+  }
+  const sideWon = (game.playerColor === side) === (game.outcome === 'win');
+  return sideWon ? 'text-[#8AE3C1]' : 'text-[#FF8D91]';
 }
 
 function formatRecentGameAge(game: ChessComRecentGameSummary) {

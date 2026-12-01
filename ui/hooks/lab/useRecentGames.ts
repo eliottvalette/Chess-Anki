@@ -1,21 +1,28 @@
 import { Chess } from 'chess.js';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AnalysisResult } from '@/lib/analysis-types';
-import type { StoredMove } from '@/lib/chess-analysis-client';
+import {
+  buildGameReview,
+  extractMetadataFromGame,
+  type GameReview,
+  type StoredMove,
+} from '@/lib/chess-analysis-client';
 import type { ChessComRecentGameSummary, ChessComRecentGameTimeClass } from '@/lib/chesscom';
 import {
+  buildTimelineReviews,
   type CachedTimelineAnalysis,
   deleteCookie,
   formatRecentGameLogLabel,
   GAME_ANALYSIS_CACHE_VERSION,
   getRecentGameCacheKey,
+  isUsableCachedTimelineAnalysis,
   loadCachedTimelineAnalysis,
   logRecentGamePreload,
   RECENT_GAMES_PAGE_SIZE,
   readCookie,
   recentGameAnalysisInFlightCache,
-  rememberRecentGameAnalysis,
   saveCachedTimelineAnalysis,
+  TIMELINE_ANALYSIS_PROFILE_KEY,
   toStoredMove,
   writeCookie,
 } from '@/lib/lab-helpers';
@@ -49,6 +56,8 @@ export function useRecentGames(
   },
 ) {
   const recentFetchRequestIdRef = useRef(0);
+  const [preloadingGameLink, setPreloadingGameLink] = useState<string | null>(null);
+  const [analyzedAccuracies, setAnalyzedAccuracies] = useState<Record<string, GameReview['accuracy']>>({});
   const recentPreloadBusyRef = useRef(false);
   const recentPreloadedKeysRef = useRef(new Set<string>());
   const activeRecentGameCacheKeyRef = useRef<string | null>(null);
@@ -75,6 +84,32 @@ export function useRecentGames(
     setChesscomUsername,
     setRecentGameTimeClass,
   } = state;
+
+  const rememberRecentGameAccuracy = useCallback((cacheKey: string, accuracy: GameReview['accuracy']) => {
+    setAnalyzedAccuracies((current) => {
+      const previous = current[cacheKey];
+      return previous?.white === accuracy.white && previous?.black === accuracy.black
+        ? current
+        : { ...current, [cacheKey]: accuracy };
+    });
+  }, []);
+
+  const recentGamesWithAccuracy = useMemo(
+    () =>
+      recentChessGames.map((game) => {
+        const calculated = analyzedAccuracies[getRecentGameCacheKey(game)];
+        return calculated
+          ? {
+              ...game,
+              accuracies: {
+                white: game.accuracies.white ?? calculated.white,
+                black: game.accuracies.black ?? calculated.black,
+              },
+            }
+          : game;
+      }),
+    [recentChessGames, analyzedAccuracies],
+  );
 
   const fetchRecentChessGames = useCallback(
     async (
@@ -203,30 +238,46 @@ export function useRecentGames(
     const cacheKey = getRecentGameCacheKey(nextGame);
     recentPreloadedKeysRef.current.add(cacheKey);
     recentPreloadBusyRef.current = true;
-    let requestId = 0;
+    const requestId = ++recentPreloadRequestIdRef.current;
+    setPreloadingGameLink(nextGame.link);
     let preloadAbortController: AbortController | null = null;
 
     try {
+      const preloadGame = new Chess();
+      preloadGame.loadPgn(nextGame.pgn);
+      const nextInitialFen = preloadGame.header().FEN ?? null;
+      const nextHistory = preloadGame.history({ verbose: true }).map(toStoredMove);
+      if (nextHistory.length === 0) return;
+      const metadata = extractMetadataFromGame(preloadGame);
+      const publishAccuracy = (analysis: CachedTimelineAnalysis) => {
+        if (!isUsableCachedTimelineAnalysis(analysis, nextHistory.length)) {
+          throw new Error('Recent game analysis is incomplete.');
+        }
+        const reviews = buildTimelineReviews(
+          nextHistory,
+          analysis.preMoveAnalyses,
+          analysis.timelineAnalyses,
+          nextInitialFen,
+          metadata,
+        );
+        rememberRecentGameAccuracy(cacheKey, buildGameReview(reviews, metadata).accuracy);
+      };
+
       const cached = await loadCachedTimelineAnalysis(cacheKey);
-      if (cached) {
-        logRecentGamePreload('cache', `${formatRecentGameLogLabel(nextGame)} ${cached.timelineAnalyses.length} plies`);
-        setRecentPreloadTick((tick) => tick + 1);
+      if (recentPreloadRequestIdRef.current !== requestId) {
+        recentPreloadedKeysRef.current.delete(cacheKey);
         return;
       }
+      if (isUsableCachedTimelineAnalysis(cached, nextHistory.length)) {
+        publishAccuracy(cached);
+        logRecentGamePreload('cache', `${formatRecentGameLogLabel(nextGame)} ${cached.timelineAnalyses.length} plies`);
+        setRecentPreloadTick((tick) => tick + 1);
+        return true;
+      }
 
-      requestId = ++recentPreloadRequestIdRef.current;
       preloadAbortController = new AbortController();
       recentPreloadAbortRef.current = preloadAbortController;
       const preloadPromise = (async (): Promise<CachedTimelineAnalysis | null> => {
-        const preloadGame = new Chess();
-        preloadGame.loadPgn(nextGame.pgn);
-        const nextInitialFen = preloadGame.header().FEN ?? null;
-        const nextHistory = preloadGame.history({ verbose: true }).map(toStoredMove);
-
-        if (nextHistory.length === 0) {
-          return null;
-        }
-
         logRecentGamePreload('start', `${formatRecentGameLogLabel(nextGame)} ${nextHistory.length} plies`);
         const sequence = await dependencies.analyzeTimelineDeep(
           nextHistory,
@@ -239,15 +290,17 @@ export function useRecentGames(
         if (recentPreloadRequestIdRef.current !== requestId) {
           return null;
         }
-
         const analysis = {
           quality: 'refined',
           version: GAME_ANALYSIS_CACHE_VERSION,
+          profileKey: TIMELINE_ANALYSIS_PROFILE_KEY,
           preMoveAnalyses: sequence.slice(0, -1),
           timelineAnalyses: sequence.slice(1),
         } satisfies CachedTimelineAnalysis;
 
-        await saveCachedTimelineAnalysis({
+        publishAccuracy(analysis);
+        setPreloadingGameLink(null);
+        void saveCachedTimelineAnalysis({
           cacheKey,
           gameLink: nextGame.link || nextGame.url,
           pgn: nextGame.pgn,
@@ -261,12 +314,12 @@ export function useRecentGames(
 
       const analysis = await preloadPromise;
       if (analysis) {
-        rememberRecentGameAnalysis(cacheKey, analysis);
         logRecentGamePreload('done', `${formatRecentGameLogLabel(nextGame)} ${analysis.timelineAnalyses.length} plies`);
       } else {
         logRecentGamePreload('skip', `${formatRecentGameLogLabel(nextGame)} stale`);
       }
       setRecentPreloadTick((tick) => tick + 1);
+      return Boolean(analysis) && recentPreloadRequestIdRef.current === requestId;
     } catch (error) {
       recentPreloadedKeysRef.current.delete(cacheKey);
       const message = error instanceof Error ? error.message : String(error);
@@ -275,7 +328,8 @@ export function useRecentGames(
         `${formatRecentGameLogLabel(nextGame)} ${message}`,
       );
     } finally {
-      if (requestId === 0 || recentPreloadRequestIdRef.current === requestId) {
+      if (recentPreloadRequestIdRef.current === requestId) {
+        setPreloadingGameLink(null);
         recentPreloadBusyRef.current = false;
         if (preloadAbortController && recentPreloadAbortRef.current === preloadAbortController) {
           recentPreloadAbortRef.current = null;
@@ -283,9 +337,19 @@ export function useRecentGames(
       }
       recentGameAnalysisInFlightCache.delete(cacheKey);
     }
-  }, [dependencies, positionLoading, recentChessGames, sharedRefs, timelineLoading, setRecentPreloadTick]);
+  }, [
+    dependencies,
+    positionLoading,
+    recentChessGames,
+    rememberRecentGameAccuracy,
+    sharedRefs,
+    timelineLoading,
+    setRecentPreloadTick,
+  ]);
 
   const cancelRecentPreload = useCallback((reason: string) => {
+    recentPreloadRequestIdRef.current += 1;
+    setPreloadingGameLink(null);
     if (recentPreloadAbortRef.current) {
       recentPreloadAbortRef.current.abort();
       recentPreloadAbortRef.current = null;
@@ -364,6 +428,9 @@ export function useRecentGames(
 
   return {
     fetchRecentChessGames,
+    preloadingGameLink,
+    recentGamesWithAccuracy,
+    rememberRecentGameAccuracy,
     preloadRecentGameAnalysis,
     cancelRecentPreload,
     activeRecentGameCacheKeyRef,

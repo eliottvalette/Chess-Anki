@@ -89,7 +89,8 @@ export function LabSidebar() {
               positionLoading={lab.labState.positionLoading}
               deckSummaries={lab.labState.deckSummaries}
               recentGameTimeClass={lab.labState.recentGameTimeClass}
-              recentGames={lab.labState.recentChessGames}
+              preloadingGameLink={lab.preloadingGameLink}
+              recentGames={lab.recentGamesWithAccuracy}
               recentGamesError={lab.labState.recentChessGamesError}
               recentGamesHasMore={lab.labState.recentChessGamesHasMore}
               reviewDeckSaveStatus={lab.labState.reviewDeckSaveStatus}

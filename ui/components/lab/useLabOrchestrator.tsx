@@ -1,7 +1,16 @@
 'use client';
 
 import { Chess } from 'chess.js';
-import { type ChangeEvent, type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { WorkspaceMode } from '@/components/chess-lab-panels';
 import { buildDeterministicAnalyzeRequest } from '@/lib/analysis-profile';
 import type { AnalysisResult } from '@/lib/analysis-types';
@@ -105,7 +114,7 @@ const LAST_MOVE_STYLE = {
   backgroundColor: 'rgba(214, 182, 109, 0.20)',
   boxShadow: 'inset 0 0 0 2px rgba(214, 182, 109, 0.45)',
 } satisfies CSSProperties;
-const RECENT_GAMES_PRELOAD_SCAN_MS = 10_000;
+const RECENT_GAMES_PRELOAD_SCAN_MS = 3_000;
 
 function getReviewMoveStyle(category: ReviewCategory | null | undefined): CSSProperties {
   if (!category) {
@@ -551,11 +560,14 @@ export function useLabOrchestrator() {
     [positionInFlightRef],
   );
 
-  const { fetchRecentChessGames, preloadRecentGameAnalysis, cancelRecentPreload } = useRecentGames(
-    labState,
-    recentGamesRefs,
-    recentGamesAnalysis,
-  );
+  const {
+    fetchRecentChessGames,
+    preloadingGameLink,
+    preloadRecentGameAnalysis,
+    cancelRecentPreload,
+    recentGamesWithAccuracy,
+    rememberRecentGameAccuracy,
+  } = useRecentGames(labState, recentGamesRefs, recentGamesAnalysis);
 
   const trainingProfileRefs = useMemo(
     () => ({
@@ -1045,21 +1057,40 @@ export function useLabOrchestrator() {
       window.removeEventListener('keydown', markInteraction);
     };
   }, []);
+  const scanRecentGamePreload = useEffectEvent(() => preloadRecentGameAnalysis());
+
   useEffect(() => {
     if (recentChessGames.length === 0 || mode !== 'review') {
       return undefined;
     }
 
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') {
+    let stopped = false;
+    let scanning = false;
+    const scan = async () => {
+      if (scanning || document.visibilityState !== 'visible') {
         return;
       }
 
-      void preloadRecentGameAnalysis();
-    }, RECENT_GAMES_PRELOAD_SCAN_MS);
+      scanning = true;
+      try {
+        while (!stopped && (await scanRecentGamePreload())) {
+          // Yield so the completed row and the next spinner can paint.
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+        }
+      } finally {
+        scanning = false;
+      }
+    };
 
-    return () => window.clearInterval(timer);
-  }, [mode, preloadRecentGameAnalysis, recentChessGames.length]);
+    void scan();
+    const timer = window.setInterval(scan, RECENT_GAMES_PRELOAD_SCAN_MS);
+    document.addEventListener('visibilitychange', scan);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', scan);
+    };
+  }, [mode, recentChessGames.length]);
 
   const suppressSpaceKeyUpRef = useRef(false);
   const loadTrainingDeckRef = useRef<
@@ -2161,13 +2192,22 @@ export function useLabOrchestrator() {
 
       setTimelineProgress(96);
 
-      setTimelineReviews(
-        buildTimelineReviews(nextMoves, nextPreMoveAnalyses, nextTimelineAnalyses, nextInitialFen, nextMetadata),
+      const reviews = buildTimelineReviews(
+        nextMoves,
+        nextPreMoveAnalyses,
+        nextTimelineAnalyses,
+        nextInitialFen,
+        nextMetadata,
       );
+      setTimelineReviews(reviews);
 
       setTimelineProgress(100);
 
       if (activeRecentGameCacheKeyRef.current) {
+        rememberRecentGameAccuracy(
+          activeRecentGameCacheKeyRef.current,
+          buildGameReview(reviews, nextMetadata).accuracy,
+        );
         void saveCachedTimelineAnalysis({
           cacheKey: activeRecentGameCacheKeyRef.current,
           gameLink: activeRecentGameLinkRef.current,
@@ -2258,15 +2298,17 @@ export function useLabOrchestrator() {
       playSound('game-start');
 
       if (cachedAnalysis) {
-        setTimelineReviews(
-          buildTimelineReviews(
-            nextHistory,
-            cachedAnalysis.preMoveAnalyses,
-            cachedAnalysis.timelineAnalyses,
-            nextInitialFen,
-            nextMetadata,
-          ),
+        const reviews = buildTimelineReviews(
+          nextHistory,
+          cachedAnalysis.preMoveAnalyses,
+          cachedAnalysis.timelineAnalyses,
+          nextInitialFen,
+          nextMetadata,
         );
+        setTimelineReviews(reviews);
+        if (options?.cacheKey) {
+          rememberRecentGameAccuracy(options.cacheKey, buildGameReview(reviews, nextMetadata).accuracy);
+        }
       } else {
         setTimelineReviews([]);
       }
@@ -2312,12 +2354,25 @@ export function useLabOrchestrator() {
     lastReviewInteractionAtRef.current = Date.now();
 
     const cacheKey = getRecentGameCacheKey(gameSummary);
-    const memoryCachedAnalysis = readRecentGameAnalysis(cacheKey) ?? null;
+    const memoryEntry = readRecentGameAnalysis(cacheKey);
     const parsedGame = new Chess();
     parsedGame.loadPgn(gameSummary.pgn);
     const nextInitialFen = parsedGame.header().FEN ?? null;
     const nextHistory = parsedGame.history({ verbose: true }).map(toStoredMove);
     const nextMetadata = extractMetadataFromGame(parsedGame);
+
+    const memoryCachedAnalysis = isUsableCachedTimelineAnalysis(memoryEntry, nextHistory.length) ? memoryEntry : null;
+    const buildRecentReviews = (analysis: CachedTimelineAnalysis) => {
+      const reviews = buildTimelineReviews(
+        nextHistory,
+        analysis.preMoveAnalyses,
+        analysis.timelineAnalyses,
+        nextInitialFen,
+        nextMetadata,
+      );
+      rememberRecentGameAccuracy(cacheKey, buildGameReview(reviews, nextMetadata).accuracy);
+      return reviews;
+    };
 
     await loadPgnText(gameSummary.link, gameSummary.pgn, gameSummary.playerColor === 'black' ? 'black' : 'white', {
       cachedAnalysis: memoryCachedAnalysis,
@@ -2341,15 +2396,7 @@ export function useLabOrchestrator() {
         if (isUsableCachedTimelineAnalysis(analysis, nextHistory.length)) {
           setPreMoveAnalyses(analysis.preMoveAnalyses);
           setTimelineAnalyses(analysis.timelineAnalyses);
-          setTimelineReviews(
-            buildTimelineReviews(
-              nextHistory,
-              analysis.preMoveAnalyses,
-              analysis.timelineAnalyses,
-              nextInitialFen,
-              nextMetadata,
-            ),
-          );
+          setTimelineReviews(buildRecentReviews(analysis));
           setTimelineProgress(100);
           return;
         }
@@ -2778,6 +2825,8 @@ export function useLabOrchestrator() {
     saveReviewPositionToDeck,
     selectSaveDeck,
     fetchRecentChessGames,
+    preloadingGameLink,
+    recentGamesWithAccuracy,
     deleteActiveDeckCard,
     // Refs needed by JSX
     boardStageRef,

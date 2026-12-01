@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fetchRecentGames } from './chesscom.ts';
+import { fetchRecentGames, toGameSummary } from './chesscom.ts';
+
+test('recent game summaries retain both Chess.com accuracies in board order', () => {
+  const game = {
+    url: 'https://www.chess.com/game/live/123',
+    pgn: '[Result "0-1"]',
+    white: { username: 'opponent', result: 'resigned' },
+    black: { username: 'player', result: 'win' },
+    accuracies: { white: 82.36, black: 91.47 },
+  };
+  const summary = toGameSummary(game, 'player');
+  assert.deepEqual(summary.accuracies, { white: 82.36, black: 91.47 });
+  assert.equal(summary.playerColor, 'black');
+  assert.equal(summary.outcome, 'win');
+  assert.deepEqual(toGameSummary({ ...game, accuracies: null }, 'player').accuracies, { white: null, black: null });
+});
 
 test('monthly Chess.com archives bypass the Next.js data cache and use the bounded memory cache', async (t) => {
   const originalFetch = globalThis.fetch;
