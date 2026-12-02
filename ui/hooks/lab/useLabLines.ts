@@ -18,6 +18,7 @@ import {
   readJsonResponse,
 } from '@/lib/lab-helpers';
 import { appendLinesStudySessionEntry, createLinesStudySessionLog } from '@/lib/lines-study-session-log.ts';
+import { buildLinesStudyTree } from '@/lib/lines-study-tree';
 import { type OpeningCheckpointPayload, recordOpeningCheckpointScore } from '@/lib/opening-checkpoint';
 import {
   alignOpeningTreeWithBoardPosition,
@@ -189,8 +190,20 @@ export function useLabLines(
 
   const drillTimeoutRef = useRef<number | null>(null);
   const learnSourceTreeRef = useRef<OpeningTreeDetail | null>(null);
+  const studySourceTreeRef = useRef<OpeningTreeDetail | null>(null);
+  const studyPreparationRef = useRef<AbortController | null>(null);
+  const [studyPreparing, setStudyPreparing] = useState(false);
   const openingTreesRequestIdRef = useRef(0);
   const openingTreeDetailRequestIdRef = useRef(0);
+  const cancelStudyPreparation = useCallback(() => {
+    studyPreparationRef.current?.abort();
+    studyPreparationRef.current = null;
+    setStudyPreparing(false);
+  }, []);
+
+  useEffect(() => {
+    if (state.mode === 'lines') return cancelStudyPreparation;
+  }, [state.mode, cancelStudyPreparation]);
 
   const updateLinesNodeProgress = useCallback(
     (update: SavedOpeningAttempt) => {
@@ -391,8 +404,10 @@ export function useLabLines(
         let displayTree: OpeningTreeDetail | null = null;
 
         if (options.atFenKey && options.boardHistory && options.boardHistory.length > 0) {
+          const params = new URLSearchParams({ atFenKey: options.atFenKey, username: linesUsername });
+          if (options.trainSide) params.set('trainSide', options.trainSide);
           const projectedPayload = await requestOpeningTreesJson<OpeningTreesPayload>(
-            `/api/opening-trees?atFenKey=${encodeURIComponent(options.atFenKey)}&username=${encodeURIComponent(linesUsername)}`,
+            `/api/opening-trees?${params.toString()}`,
           ).catch(() => null);
 
           if (isStaleRequest()) {
@@ -892,7 +907,7 @@ export function useLabLines(
 
       if (step.isTrainTurn) {
         const drillExpected =
-          linesStudyMode === 'learn'
+          linesStudyMode === 'learn' || sessionTree?.studyTrainSide
             ? buildLearnDrillExpectedFromStep(step, sessionTree)
             : activeOpeningTree
               ? buildOpeningDrillExpected(activeOpeningTree, step.nodeId)
@@ -1022,23 +1037,13 @@ export function useLabLines(
 
   const beginLearnDrill = useCallback(
     (tree: OpeningTreeDetail, trainSide: OpeningSide, pickTrigger: 'initial' | 'next' = 'initial') => {
-      const sourceTree = pickTrigger === 'next' ? (learnSourceTreeRef.current ?? tree) : tree;
-      const alignedTree =
-        pickTrigger === 'next'
-          ? sourceTree
-          : (alignOpeningTreeWithBoardPosition(
-              tree,
-              moveHistoryRef.current,
-              historyIndexRef.current,
-              initialFenRef.current,
-            ) ?? tree);
-      const treeForDrill = ensureOpeningTreeRootPrefix(alignedTree);
+      const treeForDrill = pickTrigger === 'next' ? (learnSourceTreeRef.current ?? tree) : tree;
 
       if (pickTrigger === 'initial') {
         learnSourceTreeRef.current = treeForDrill;
       }
 
-      if (pickTrigger === 'initial' && treeForDrill !== tree) {
+      if (pickTrigger === 'initial') {
         setActiveOpeningTree(treeForDrill);
       } else if (pickTrigger === 'next' && learnSourceTreeRef.current) {
         const liveTree = learnSourceTreeRef.current;
@@ -1268,8 +1273,60 @@ export function useLabLines(
 
   advanceReviewCardRef.current = advanceReviewCard;
 
+  const prepareStudyTree = useCallback(
+    async (tree: OpeningTreeDetail, trainSide: OpeningSide) => {
+      if (studyPreparationRef.current) return null;
+
+      const controller = new AbortController();
+      studyPreparationRef.current = controller;
+      setStudyPreparing(true);
+      setOpeningTreeActionError('');
+      try {
+        const source = tree.studyTrainSide
+          ? studySourceTreeRef.current
+          : ensureOpeningTreeRootPrefix(
+              alignOpeningTreeWithBoardPosition(
+                tree,
+                moveHistoryRef.current,
+                historyIndexRef.current,
+                initialFenRef.current,
+              ) ?? tree,
+            );
+        if (!source || (tree.studyTrainSide && (source.id !== tree.id || source.rootFenKey !== tree.rootFenKey))) {
+          throw new Error('Reload the opening to prepare a new study line.');
+        }
+        const targetDepth = learnMaxPly > 0 ? Math.min(learnMaxPly, source.targetDepth) : source.targetDepth;
+        if (tree.studyTrainSide === trainSide && tree.targetDepth === targetDepth) {
+          return learnSourceTreeRef.current ?? tree;
+        }
+
+        const prepared = await buildLinesStudyTree(
+          { ...source, targetDepth },
+          trainSide,
+          ({ fen, moves }) => fetchCachedPositionAnalysis(getTimelinePositionCacheKey(null, moves), fen, moves, null),
+          controller.signal,
+          tree.studyTrainSide === trainSide ? (learnSourceTreeRef.current ?? tree) : undefined,
+        );
+        if (controller.signal.aborted || modeRef.current !== 'lines') return null;
+        studySourceTreeRef.current = source;
+        return prepared;
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setOpeningTreeActionError(error instanceof Error ? error.message : String(error));
+        }
+        return null;
+      } finally {
+        if (studyPreparationRef.current === controller) {
+          studyPreparationRef.current = null;
+          setStudyPreparing(false);
+        }
+      }
+    },
+    [fetchCachedPositionAnalysis, learnMaxPly, modeRef, setOpeningTreeActionError],
+  );
+
   const startLinesLearn = useCallback(
-    (overrideTree?: OpeningTreeDetail, overrideTrainSide?: OpeningSide) => {
+    async (overrideTree?: OpeningTreeDetail, overrideTrainSide?: OpeningSide) => {
       const tree = overrideTree ?? activeOpeningTree;
 
       if (!tree) {
@@ -1277,12 +1334,9 @@ export function useLabLines(
       }
 
       const trainSide = overrideTrainSide ?? activeTrainSide;
-      const alignedTree = alignOpeningTreeWithBoardPosition(tree, moveHistory, historyIndex, initialFen) ?? tree;
-      const treeForLearn = resolveLinesStudyOpeningTree(alignedTree, 'learn', learnMaxPly) ?? alignedTree;
+      const treeForLearn = await prepareStudyTree(tree, trainSide);
+      if (!treeForLearn) return;
 
-      if (treeForLearn !== tree) {
-        setActiveOpeningTree(treeForLearn);
-      }
       linesCompletedLearnBranchesRef.current = [];
       setLinesCompletedLearnBranches([]);
       positionRequestIdRef.current += 1;
@@ -1302,12 +1356,8 @@ export function useLabLines(
       activeOpeningTree,
       activeTrainSide,
       beginLearnDrill,
-      historyIndex,
-      initialFen,
-      learnMaxPly,
-      moveHistory,
+      prepareStudyTree,
       setLinesCompletedLearnBranches,
-      setActiveOpeningTree,
       setLinesStudySessionLog,
       modeRef,
       positionRequestIdRef,
@@ -1323,14 +1373,18 @@ export function useLabLines(
   );
 
   const startLinesReview = useCallback(
-    (overrideTree?: OpeningTreeDetail, overrideTrainSide?: OpeningSide) => {
-      const tree = overrideTree ?? activeOpeningTree;
+    async (overrideTree?: OpeningTreeDetail, overrideTrainSide?: OpeningSide) => {
+      const sourceTree = overrideTree ?? activeOpeningTree;
 
-      if (!tree) {
+      if (!sourceTree) {
         return;
       }
 
       const trainSide = overrideTrainSide ?? activeTrainSide;
+      const tree = await prepareStudyTree(sourceTree, trainSide);
+      if (!tree) return;
+      learnSourceTreeRef.current = null;
+      setActiveOpeningTree(tree);
       const queue = buildReviewQueue(tree, trainSide);
 
       if (queue.length === 0) {
@@ -1373,7 +1427,9 @@ export function useLabLines(
       modeRef,
       playSound,
       positionRequestIdRef,
+      prepareStudyTree,
       replayReviewNode,
+      setActiveOpeningTree,
       setDeckFeedback,
       setDeckFeedbackArrowsVisible,
       setFileName,
@@ -1464,6 +1520,7 @@ export function useLabLines(
   const startOpeningDrill = startLinesLearn;
 
   const quitLinesSession = useCallback(() => {
+    cancelStudyPreparation();
     cancelDrillOpponentMove();
     deckPlaybackRequestIdRef.current += 1;
     setDeckPlaybackBusy(false);
@@ -1496,6 +1553,7 @@ export function useLabLines(
     deckPlaybackRequestIdRef,
     setDeckPlaybackBusy,
     cancelDrillOpponentMove,
+    cancelStudyPreparation,
     drillPathIndexRef,
     drillPathRef,
     linesSession,
@@ -1518,6 +1576,8 @@ export function useLabLines(
 
   const previewOpeningTreeRoot = useCallback(
     (tree: OpeningTreeSummary) => {
+      cancelStudyPreparation();
+      studySourceTreeRef.current = null;
       cancelDrillOpponentMove();
       cancelSoundSequence();
       const requestId = ++deckPlaybackRequestIdRef.current;
@@ -1625,6 +1685,7 @@ export function useLabLines(
       activeTrainSide,
       cancelDrillOpponentMove,
       cancelSoundSequence,
+      cancelStudyPreparation,
       clearSelection,
       clearVariation,
       deckPlaybackRequestIdRef,
@@ -1662,6 +1723,7 @@ export function useLabLines(
 
   const selectOpeningTree = useCallback(
     async (treeId: string, requestedTrainSide?: OpeningSide) => {
+      cancelStudyPreparation();
       const effectiveTrainSide = resolveRequestedOpeningTrainSide(activeTrainSide, requestedTrainSide);
       cancelDrillOpponentMove();
       cancelSoundSequence();
@@ -1743,6 +1805,7 @@ export function useLabLines(
       activeTrainSide,
       cancelDrillOpponentMove,
       cancelSoundSequence,
+      cancelStudyPreparation,
       clearSelection,
       clearVariation,
       deckPlaybackRequestIdRef,
@@ -1831,6 +1894,7 @@ export function useLabLines(
     cancelOpeningTreesLoad,
     checkpointLoading,
     checkpointError,
+    studyPreparing,
     importRecentOpeningTrees,
     advanceDrillToStep,
     advanceReviewCard,

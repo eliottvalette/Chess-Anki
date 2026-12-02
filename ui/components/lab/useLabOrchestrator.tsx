@@ -469,7 +469,7 @@ export function useLabOrchestrator() {
             error?: string;
             tree?: OpeningTreeDetail | null;
           }>(
-            `/api/opening-trees?atFenKey=${encodeURIComponent(fenKey)}&username=${encodeURIComponent(labState.linesUsername)}`,
+            `/api/opening-trees?atFenKey=${encodeURIComponent(fenKey)}&username=${encodeURIComponent(labState.linesUsername)}&trainSide=${activeTrainSide}`,
           );
 
           if (cancelled) {
@@ -504,6 +504,7 @@ export function useLabOrchestrator() {
       }
     };
   }, [
+    activeTrainSide,
     currentFen,
     historyIndex,
     moveHistory,
@@ -1423,6 +1424,7 @@ export function useLabOrchestrator() {
     cancelOpeningTreesLoad,
     checkpointLoading,
     checkpointError,
+    studyPreparing,
     importRecentOpeningTrees,
     advanceDrillToStep,
     advanceReviewCard,
@@ -2844,6 +2846,7 @@ export function useLabOrchestrator() {
     loadOpeningTrees,
     checkpointLoading,
     checkpointError,
+    studyPreparing,
     preloadingGameLink,
     recentGamesWithAccuracy,
     deleteActiveDeckCard,

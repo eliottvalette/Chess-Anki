@@ -253,6 +253,7 @@ export const LinesPanel = memo(function LinesPanel({
   canOpenInReview,
   checkpointLoading,
   checkpointError,
+  studyPreparing,
   deckFeedback,
   deckPlaybackBusy,
   drillActive,
@@ -298,6 +299,7 @@ export const LinesPanel = memo(function LinesPanel({
   canOpenInReview: boolean;
   checkpointLoading: boolean;
   checkpointError: string;
+  studyPreparing: boolean;
   deckFeedback: DeckFeedback | null;
   deckPlaybackBusy: boolean;
   drillActive: boolean;
@@ -356,6 +358,7 @@ export const LinesPanel = memo(function LinesPanel({
     [drillActive, graphSelectedNodeId, linesStudyMode, onSelectNode],
   );
   const graphReadOnly = linesStudyMode !== 'idle';
+  const studyReady = activeTree?.studyTrainSide === trainSide;
   const reviewDueCount = useMemo(
     () => (activeTree ? countReviewDueNodes(activeTree, trainSide) : 0),
     [activeTree, trainSide],
@@ -633,6 +636,7 @@ export const LinesPanel = memo(function LinesPanel({
                     <button
                       className={`${trainSide === 'white' ? 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(152,184,255,0.1)] px-2 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,color] duration-150 w-full' : 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(168,216,160,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.045)] hover:text-[rgba(241,245,234,0.85)] w-full'}`}
                       onClick={() => onChangeTrainSide('white')}
+                      disabled={studyPreparing}
                       title={whiteOutcomeBar.title}
                       type="button"
                     >
@@ -644,6 +648,7 @@ export const LinesPanel = memo(function LinesPanel({
                     <button
                       className={`${trainSide === 'black' ? 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(152,184,255,0.1)] px-2 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,color] duration-150 w-full' : 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(168,216,160,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.045)] hover:text-[rgba(241,245,234,0.85)] w-full'}`}
                       onClick={() => onChangeTrainSide('black')}
+                      disabled={studyPreparing}
                       title={blackOutcomeBar.title}
                       type="button"
                     >
@@ -661,32 +666,42 @@ export const LinesPanel = memo(function LinesPanel({
                   <button
                     className="box-border flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[6px] border border-transparent bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-3 py-1 text-center transition-[background-color] duration-150 hover:bg-[rgba(138,227,193,0.12)]"
                     onClick={onStartLearn}
+                    disabled={studyPreparing || actionLoading}
                     type="button"
                   >
                     <span className="text-[13px] font-medium text-[#8AE3C1]">Learn line</span>
-                    <span className="text-[10px] text-[rgba(241,245,234,0.42)]">
-                      {learnLineCount} {learnLineCount === 1 ? 'line' : 'lines'}
-                    </span>
+                    {studyReady ? (
+                      <span className="text-[10px] text-[rgba(241,245,234,0.42)]">
+                        {learnLineCount} {learnLineCount === 1 ? 'line' : 'lines'}
+                      </span>
+                    ) : null}
                   </button>
                   <button
                     className="box-border flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[6px] border border-transparent bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-3 py-1 text-center transition-[background-color] duration-150 hover:bg-[rgba(168,216,160,0.12)] disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={reviewDueCount === 0}
+                    disabled={studyPreparing || actionLoading}
                     onClick={onStartReview}
                     type="button"
                   >
                     <span className="text-[13px] font-medium text-[#A8D8A0]">Review</span>
-                    <span className="text-[10px] text-[rgba(241,245,234,0.42)]">{reviewDueCount} due</span>
+                    {studyReady ? (
+                      <span className="text-[10px] text-[rgba(241,245,234,0.42)]">{reviewDueCount} due</span>
+                    ) : null}
                   </button>
                 </div>
+                {studyPreparing ? (
+                  <p className="m-0 text-xs text-(--text-muted)" role="status">
+                    Preparing lines with Stockfish
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-0.5 mt-2">
                 <label className="flex min-w-0 items-center justify-between gap-1">
                   <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-(--text-muted)">
-                    Max learn ply (0 = all)
+                    Max study ply (0 = all)
                   </span>
                   <input
                     className="w-[80px] min-w-0 box-border min-h-[32px] border-0 rounded-[6px] bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-2 py-0 text-[13px] text-right text-(--text) outline-none transition-[background-color] duration-150  disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={inSession}
+                    disabled={inSession || studyPreparing}
                     id="learn-max-ply"
                     min={0}
                     onChange={(event) => setLearnMaxPly(Math.max(0, Number(event.target.value) || 0))}
@@ -716,6 +731,7 @@ export const LinesPanel = memo(function LinesPanel({
             <button
               className="box-border flex min-h-[48px] w-full shrink-0 items-center justify-center rounded-[10px] border border-[rgba(138,227,193,0.52)] bg-[rgba(56,148,115,0.34)] px-4 text-sm font-medium text-[#d8f8ec] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-[border-color,background-color] duration-150 hover:border-[rgba(138,227,193,0.72)] hover:bg-[rgba(56,148,115,0.48)]"
               onClick={onNextLearnBranch}
+              disabled={studyPreparing}
               type="button"
             >
               Next branch

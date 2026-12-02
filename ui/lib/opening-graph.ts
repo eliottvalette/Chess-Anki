@@ -1314,6 +1314,7 @@ export function projectCatalogSubgraph(
   }));
   const fullTree: OpeningTreeDetail = {
     id: catalog.id,
+    sampleTrainSide: graph.trainSide,
     name: catalog.name,
     library: graph.library,
     rootFenKey: catalog.fenKey,

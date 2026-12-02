@@ -92,14 +92,21 @@ export async function GET(request: Request) {
     try {
       const { graphs, games, totalGames } = await loadRecentOpeningForest(null, publicUsername);
       const browsePly = Math.max(1, Number(url.searchParams.get('browsePly')) || 1);
+      const trainSide = parseOpeningSide(url.searchParams.get('trainSide'));
+      const sideGraphs = trainSide ? graphs.filter((graph) => graph.trainSide === trainSide) : graphs;
       const atFenKey = url.searchParams.get('atFenKey');
       if (atFenKey) {
-        return NextResponse.json({ tree: projectTreeFromFenKey(graphs, atFenKey, new Map()) });
+        const tree = projectTreeFromFenKey(sideGraphs, atFenKey, new Map());
+        return NextResponse.json({ tree: tree ?? projectTreeFromFenKey(graphs, atFenKey, new Map()) });
       }
 
       const treeId = url.searchParams.get('treeId');
       if (treeId) {
         const match = findDynamicCatalogEntry(graphs, treeId, browsePly) ?? findDynamicCatalogEntryById(graphs, treeId);
+        if (match && trainSide && match.graph.trainSide !== trainSide) {
+          const tree = projectTreeFromFenKey(sideGraphs, match.catalog.fenKey, new Map());
+          if (tree) return NextResponse.json({ tree });
+        }
         return match
           ? NextResponse.json({
               tree: projectCatalogSubgraph(match.graph, match.graph.nodes, match.graph.edges, match.catalog, new Map()),

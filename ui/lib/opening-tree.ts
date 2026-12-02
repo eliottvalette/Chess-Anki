@@ -126,6 +126,8 @@ export type OpeningTreeSummary = {
 };
 
 export type OpeningTreeDetail = OpeningTreeSummary & {
+  sampleTrainSide?: OpeningSide;
+  studyTrainSide?: OpeningSide;
   nodes: OpeningTreeNode[];
   edges: OpeningTreeEdge[];
 };
@@ -1573,6 +1575,13 @@ function pickDrillOutgoingEdge(
     }
 
     return forcedEdge;
+  }
+
+  if (!options.isTrainTurn && options.node.bestUci) {
+    const best = outgoing.find(
+      (edge) => edge.isEngineBest && edge.uci === options.node.bestUci && !options.visited.has(edge.toNodeId),
+    );
+    if (best) return best;
   }
 
   const ranked = options.isTrainTurn

@@ -153,6 +153,7 @@ export function LabSidebar() {
               actionLoading={lab.labState.openingTreeActionLoading}
               checkpointLoading={lab.checkpointLoading}
               checkpointError={lab.checkpointError}
+              studyPreparing={lab.studyPreparing}
               activeNodeId={lab.labState.activeOpeningNodeId}
               activeTree={lab.labState.activeOpeningTree}
               activeTreeId={lab.labState.selectedOpeningTreeId}
