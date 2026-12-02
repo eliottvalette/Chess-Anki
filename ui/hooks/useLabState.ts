@@ -123,6 +123,7 @@ export function useLabState() {
   const [reviewDeckSaveStatus, setReviewDeckSaveStatus] = useState('');
   const [deckProgress, setDeckProgress] = useState<DeckProgressMap>({});
   const [chesscomUsername, setChesscomUsername] = useState('');
+  const [linesUsername, setLinesUsername] = useState('');
   const [recentGameTimeClass, setRecentGameTimeClass] = useState<ChessComRecentGameTimeClass>('blitz');
   const [recentChessGames, setRecentChessGames] = useState<ChessComRecentGameSummary[]>([]);
   const [recentChessGamesLoading, setRecentChessGamesLoading] = useState(false);
@@ -304,6 +305,8 @@ export function useLabState() {
     setDeckProgress,
     chesscomUsername,
     setChesscomUsername,
+    linesUsername,
+    setLinesUsername,
     recentGameTimeClass,
     setRecentGameTimeClass,
     recentChessGames,

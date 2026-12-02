@@ -125,7 +125,7 @@ export function LabSidebar() {
               blackAvatarUrl={lab.labState.blackAvatarUrl}
               whiteReviewName={lab.whiteReviewName}
             />
-          ) : !lab.labState.trainingProfile ? (
+          ) : lab.labState.mode === 'train' && !lab.labState.trainingProfile ? (
             <TrainingProfilePanel
               bootstrapping={lab.labState.trainingProfileBootstrapping}
               error={lab.labState.trainingProfileError}
@@ -138,6 +138,17 @@ export function LabSidebar() {
             />
           ) : lab.labState.mode === 'lines' ? (
             <LinesPanel
+              chesscomUsername={lab.labState.chesscomUsername}
+              loadedUsername={lab.labState.linesUsername}
+              onChesscomUsernameChange={lab.labState.setChesscomUsername}
+              onFetchLines={() => {
+                const username = lab.labState.chesscomUsername.trim().toLowerCase();
+                if (!username) return;
+                lab.labState.setActiveOpeningTree(null);
+                lab.labState.setOpeningTrees([]);
+                lab.labState.setLinesUsername(username);
+                if (username === lab.labState.linesUsername) void lab.loadOpeningTrees();
+              }}
               actionError={lab.labState.openingTreeActionError}
               actionLoading={lab.labState.openingTreeActionLoading}
               activeNodeId={lab.labState.activeOpeningNodeId}

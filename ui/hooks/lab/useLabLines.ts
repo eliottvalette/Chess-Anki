@@ -122,7 +122,7 @@ export function useLabLines(
     drillPathRef,
     drillPathIndexRef,
     activeTrainSide,
-    chesscomUsername,
+    linesUsername,
     minForcedPlies,
     learnMaxPly,
     linesStudyMode,
@@ -381,7 +381,7 @@ export function useLabLines(
 
         if (options.atFenKey && options.boardHistory && options.boardHistory.length > 0) {
           const projectedPayload = await requestOpeningTreesJson<OpeningTreesPayload>(
-            `/api/opening-trees?atFenKey=${encodeURIComponent(options.atFenKey)}`,
+            `/api/opening-trees?atFenKey=${encodeURIComponent(options.atFenKey)}&username=${encodeURIComponent(linesUsername)}`,
           ).catch(() => null);
 
           if (isStaleRequest()) {
@@ -410,7 +410,7 @@ export function useLabLines(
             treeId,
             browsePly: String(effectiveBrowsePly),
           });
-          const normalizedChesscomUsername = chesscomUsername.trim().toLowerCase();
+          const normalizedChesscomUsername = linesUsername.trim().toLowerCase();
 
           if (options.trainSide) {
             params.set('trainSide', options.trainSide);
@@ -513,7 +513,7 @@ export function useLabLines(
     },
     [
       loadOpeningTreeRootOnBoard,
-      chesscomUsername,
+      linesUsername,
       minForcedPlies,
       setActiveOpeningNodeId,
       setActiveOpeningTree,
@@ -531,7 +531,7 @@ export function useLabLines(
 
     try {
       const params = new URLSearchParams({ browsePly: String(minForcedPlies) });
-      const normalizedChesscomUsername = chesscomUsername.trim().toLowerCase();
+      const normalizedChesscomUsername = linesUsername.trim().toLowerCase();
 
       if (normalizedChesscomUsername) {
         params.set('username', normalizedChesscomUsername);
@@ -588,7 +588,7 @@ export function useLabLines(
         setOpeningTreesLoading(false);
       }
     }
-  }, [chesscomUsername, minForcedPlies, setOpeningTreeActionError, setOpeningTrees, setOpeningTreesLoading]);
+  }, [linesUsername, minForcedPlies, setOpeningTreeActionError, setOpeningTrees, setOpeningTreesLoading]);
 
   const importRecentOpeningTrees = useCallback(async () => {
     setOpeningTreeActionLoading(true);

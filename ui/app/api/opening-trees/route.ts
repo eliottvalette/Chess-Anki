@@ -78,13 +78,56 @@ const openingProfileCache = new AsyncTtlCache<string, TrainingProfileCookie | nu
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const publicUsername = url.searchParams.get('username')?.trim().toLowerCase() ?? '';
+
+  if (publicUsername) {
+    if (!/^[a-z0-9_-]{1,32}$/.test(publicUsername)) {
+      return NextResponse.json({ error: 'Enter a valid Chess.com username.' }, { status: 400 });
+    }
+
+    try {
+      const { graphs, games, totalGames } = await loadRecentOpeningForest(null, publicUsername);
+      const browsePly = Math.max(1, Number(url.searchParams.get('browsePly')) || 1);
+      const atFenKey = url.searchParams.get('atFenKey');
+      if (atFenKey) {
+        return NextResponse.json({ tree: projectTreeFromFenKey(graphs, atFenKey, new Map()) });
+      }
+
+      const treeId = url.searchParams.get('treeId');
+      if (treeId) {
+        const match = findDynamicCatalogEntry(graphs, treeId, browsePly) ?? findDynamicCatalogEntryById(graphs, treeId);
+        return match
+          ? NextResponse.json({
+              tree: projectCatalogSubgraph(match.graph, match.graph.nodes, match.graph.edges, match.catalog, new Map()),
+            })
+          : NextResponse.json({ error: 'Opening tree not found.' }, { status: 404 });
+      }
+
+      if (url.searchParams.get('checkpoint20') === 'true') {
+        const { countsByRoot, playedByRoot, totalGamesBySide } = buildOpeningCheckpointStats(games, graphs, browsePly);
+        return NextResponse.json({
+          checkpoint20ByRoot: Object.fromEntries(countsByRoot),
+          playedByRoot: Object.fromEntries(playedByRoot),
+          totalGamesBySide,
+        });
+      }
+
+      return NextResponse.json({ trees: buildRecentDynamicBrowseSummaries(graphs, browsePly, new Map(), totalGames) });
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : 'Unable to load public Chess.com games.' },
+        { status: 502 },
+      );
+    }
+  }
+
   const profile = await getTrainingProfileFromCookie();
 
   if (!profile) {
     return NextResponse.json({ error: 'No training profile.' }, { status: 401 });
   }
 
-  const url = new URL(request.url);
   const treeId = url.searchParams.get('treeId');
   const full = url.searchParams.get('full') === 'true';
   const atFenKey = url.searchParams.get('atFenKey');
@@ -779,11 +822,13 @@ type RecentOpeningForest = {
 };
 
 async function loadRecentOpeningForest(
-  profile: TrainingProfileCookie,
+  profile: TrainingProfileCookie | null,
   chesscomUsername: string,
 ): Promise<RecentOpeningForest> {
-  const username = chesscomUsername.trim().toLowerCase() || profile.username.toLowerCase();
-  const cacheKey = `${profile.id}:${username}:bullet-blitz-50`;
+  const username = chesscomUsername.trim().toLowerCase() || profile?.username.toLowerCase() || '';
+  if (!username) throw new Error('A Chess.com username is required.');
+  const ownerProfileId = profile?.id ?? `public-${username}`;
+  const cacheKey = `${ownerProfileId}:${username}:bullet-blitz-50`;
   const cached = await recentOpeningGraphCache.get(cacheKey, async () => {
     const archives = await fetchArchives(username);
     const pages = await Promise.all(
@@ -800,7 +845,7 @@ async function loadRecentOpeningForest(
     );
     const inputs = buildRecentGameOpeningInputs(username, pages.flat());
     const forest = buildFreshOpeningForest(inputs, {
-      ownerProfileId: profile.id,
+      ownerProfileId,
       targetDepth: DEFAULT_OPENING_TARGET_DEPTH,
       catalogPly: Math.max(1, OPENING_BUILD_ROOT_PLY),
     });

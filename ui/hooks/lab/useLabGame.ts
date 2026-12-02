@@ -1,6 +1,6 @@
 import { Chess, type Square } from 'chess.js';
 import type { CSSProperties } from 'react';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { WorkspaceMode } from '@/lib/analysis-types';
 import type { StoredMove } from '@/lib/chess-analysis-client';
 import {
@@ -26,6 +26,7 @@ import {
   finalizeDeckFeedback,
 } from '@/lib/opening-training';
 import {
+  applyOpeningAttemptScore,
   buildDrillPath,
   buildOpeningDrillExpected,
   canAnswerOpeningPrompt,
@@ -35,7 +36,7 @@ import {
   resolveAcceptedTrainMoveUcis,
   resolveLinesStudyOpeningTree,
 } from '@/lib/opening-tree';
-import { type SavedOpeningAttempt, saveOpeningAttempt } from '@/lib/opening-trees-client';
+import type { SavedOpeningAttempt } from '@/lib/opening-trees-client';
 import type { LabState } from '../useLabState';
 import type { useLinesSession } from './useLinesSession';
 
@@ -137,7 +138,6 @@ export function useLabGame(
   );
 
   const currentFen = game.fen();
-  const attemptWrites = useRef(Promise.resolve());
   const boardPlayAllowed =
     !deckPlaybackBusy &&
     isLinesBoardPlayAllowed({
@@ -300,18 +300,17 @@ export function useLabGame(
           });
         });
 
-        const attempt = { attemptId: crypto.randomUUID(), nodeId, correct };
         const treeId = linesOpeningTree.id;
-        attemptWrites.current = attemptWrites.current.then(async () => {
-          try {
-            const saved = await saveOpeningAttempt(attempt);
-            updateLinesNodeProgressRef.current({ ...saved, treeId, correct });
-          } catch (error) {
-            state.setOpeningTreeActionError(
-              `Could not confirm saving ${move.san}: ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
-        });
+        const node = linesOpeningTree.nodes.find((candidate) => candidate.id === nodeId);
+        if (node) {
+          updateLinesNodeProgressRef.current({
+            treeId,
+            nodeId,
+            correct,
+            masteryScore: applyOpeningAttemptScore(node.masteryScore, correct),
+            applied: true,
+          });
+        }
 
         if (openingDrillActive && drillPathRef.current.length > 0) {
           if (correct) {

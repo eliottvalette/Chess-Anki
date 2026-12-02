@@ -425,6 +425,7 @@ export function useLabOrchestrator() {
   useEffect(() => {
     const shouldFilter =
       mode === 'lines' &&
+      Boolean(labState.linesUsername) &&
       labState.linesStudyMode === 'idle' &&
       !openingDrillActive &&
       labState.activeOpeningTree == null;
@@ -467,7 +468,9 @@ export function useLabOrchestrator() {
           const payload = await requestOpeningTreesJson<{
             error?: string;
             tree?: OpeningTreeDetail | null;
-          }>(`/api/opening-trees?atFenKey=${encodeURIComponent(fenKey)}`);
+          }>(
+            `/api/opening-trees?atFenKey=${encodeURIComponent(fenKey)}&username=${encodeURIComponent(labState.linesUsername)}`,
+          );
 
           if (cancelled) {
             return;
@@ -507,6 +510,7 @@ export function useLabOrchestrator() {
     mode,
     openingDrillActive,
     labState.linesStudyMode,
+    labState.linesUsername,
     labState.activeOpeningTree,
     labState.setLinesBrowseOverrideTrees,
     labState.setLinesPositionFilterLoading,
@@ -1501,8 +1505,8 @@ export function useLabOrchestrator() {
   }, [mode, trainingProfile?.id, trainingProfileBootstrapping, trainAllSession]);
 
   useEffect(() => {
-    if (!trainingProfile?.id || trainingProfileBootstrapping || mode !== 'lines') {
-      if (!trainingProfile?.id) {
+    if (!labState.linesUsername || mode !== 'lines') {
+      if (!labState.linesUsername) {
         setOpeningTrees([]);
         setActiveOpeningTree(null);
         setSelectedOpeningTreeId(null);
@@ -1516,8 +1520,7 @@ export function useLabOrchestrator() {
   }, [
     loadOpeningTrees,
     mode,
-    trainingProfile?.id,
-    trainingProfileBootstrapping,
+    labState.linesUsername,
     setOpeningTrees,
     setSelectedOpeningTreeId,
     setActiveOpeningTree,
@@ -2825,6 +2828,7 @@ export function useLabOrchestrator() {
     saveReviewPositionToDeck,
     selectSaveDeck,
     fetchRecentChessGames,
+    loadOpeningTrees,
     preloadingGameLink,
     recentGamesWithAccuracy,
     deleteActiveDeckCard,

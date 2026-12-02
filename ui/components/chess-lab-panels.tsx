@@ -241,6 +241,10 @@ function LinesLoadingIndicator({ browsePly, kind }: { browsePly: number; kind: L
 }
 
 export const LinesPanel = memo(function LinesPanel({
+  chesscomUsername,
+  loadedUsername,
+  onChesscomUsernameChange,
+  onFetchLines,
   actionError,
   actionLoading,
   activeNodeId,
@@ -280,6 +284,10 @@ export const LinesPanel = memo(function LinesPanel({
   positionFilterLoading,
   onClearBoardPosition,
 }: {
+  chesscomUsername: string;
+  loadedUsername: string;
+  onChesscomUsernameChange: (value: string) => void;
+  onFetchLines: () => void;
   actionError: string;
   actionLoading: boolean;
   activeNodeId: string | null;
@@ -465,6 +473,32 @@ export const LinesPanel = memo(function LinesPanel({
               Lines
             </h2>
           </div>
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onFetchLines();
+            }}
+          >
+            <label className="text-[13px] text-(--text-muted)" htmlFor="lines-chesscom-username">
+              Chess.com username
+            </label>
+            <input
+              id="lines-chesscom-username"
+              className="box-border min-h-[40px] w-full rounded-[6px] border border-[rgba(226,238,220,0.10)] bg-[rgba(2,8,5,0.42)] px-3 text-[14px] text-(--text) outline-none focus:border-(--accent)"
+              value={chesscomUsername}
+              onChange={(event) => onChesscomUsernameChange(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button
+              className="min-h-[40px] w-full rounded-[6px] bg-(--accent) px-3 text-[13px] font-medium text-[rgba(5,12,9,0.94)] disabled:opacity-50"
+              disabled={!chesscomUsername.trim() || loading}
+              type="submit"
+            >
+              {loading ? 'Loading' : 'Fetch lines'}
+            </button>
+          </form>
           {loadingKind ? (
             <LinesLoadingIndicator
               browsePly={minForcedPlies}
@@ -472,10 +506,10 @@ export const LinesPanel = memo(function LinesPanel({
               kind={loadingKind}
             />
           ) : null}
-          {catalogTrees.length === 0 ? (
+          {!loadedUsername ? null : catalogTrees.length === 0 ? (
             loadingKind || actionError ? null : (
               <p className="m-0 text-sm leading-[1.45] text-(--text-muted)">
-                Import your recent games to build opening graphs, then browse them at any ply depth.
+                No opening lines found in this player’s recent public bullet and blitz games.
               </p>
             )
           ) : (
