@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fetchRecentGames, toGameSummary } from './chesscom.ts';
+import { fetchRecentGames, fetchRecentGamesByTimeClass, toGameSummary } from './chesscom.ts';
 
 test('recent game summaries retain both Chess.com accuracies in board order', () => {
   const game = {
@@ -47,4 +47,66 @@ test('monthly Chess.com archives bypass the Next.js data cache and use the bound
   assert.equal(requests.length, 1);
   assert.equal(requests[0].options.cache, 'no-store');
   assert.equal(requests[0].options.next, undefined);
+});
+
+test('the Lines sample scans each month once until both time classes have enough distinct games', async (t) => {
+  const index = 'https://api.chess.com/pub/player/lines-test/games/archives';
+  const months = ['09', '10', '11', '12'].map((month) => index.replace('archives', `2099/${month}`));
+  const game = (id, end_time, time_class) => ({
+    url: `https://www.chess.com/game/live/${id}`,
+    end_time,
+    time_class,
+    white: { username: 'lines-test' },
+  });
+  const bullet = game('b1', 12, 'bullet');
+  const blitz = game('z1', 11, 'blitz');
+  const responses = new Map([
+    [index, { archives: months }],
+    [months[3], { games: [game('b2', 13, 'bullet'), bullet, blitz] }],
+    [months[2], { games: [bullet, game('b3', 10, 'bullet'), blitz] }],
+    [months[1], { games: [game('z2', 9, 'blitz')] }],
+  ]);
+  const requests = [];
+  let active = 0;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(url);
+    assert.equal(++active, 1);
+    await Promise.resolve();
+    active -= 1;
+    assert.ok(responses.has(url));
+    return Response.json(responses.get(url));
+  });
+
+  const games = await fetchRecentGamesByTimeClass({
+    username: 'lines-test',
+    timeClasses: ['bullet', 'blitz'],
+    count: 2,
+    signal: new AbortController().signal,
+  });
+  assert.deepEqual(requests, [index, months[3], months[2], months[1]]);
+  assert.deepEqual(
+    games.map(({ game }) => game.url.split('/').at(-1)),
+    ['b2', 'b1', 'z1', 'z2'],
+  );
+});
+
+test('a stalled Chess.com archive response body reports the failing archive and frees it for retry', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const archive = 'https://api.chess.com/pub/player/slow-body/games/2099/12';
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, { signal }) => {
+    if (++requests > 1) return Response.json({ games: [] });
+    return {
+      ok: true,
+      json: () =>
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
+    };
+  });
+  const input = { archives: [archive], count: 1, timeClass: 'blitz', username: 'slow-body' };
+  const failure = assert.rejects(fetchRecentGames(input), { message: `Chess.com request timed out for ${archive}` });
+  await Promise.resolve();
+  t.mock.timers.tick(8_000);
+  await failure;
+  assert.deepEqual((await fetchRecentGames(input)).games, []);
+  assert.equal(requests, 2);
 });

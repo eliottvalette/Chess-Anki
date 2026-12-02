@@ -27,6 +27,7 @@ export type ChessComRecentGameSummary = {
 };
 
 export type ChessComRecentGameTimeClass = 'all' | 'bullet' | 'blitz' | 'rapid';
+type ChessComTimedGameClass = Exclude<ChessComRecentGameTimeClass, 'all'>;
 
 export type ChessComRecentGamePage = {
   games: RawChessComGame[];
@@ -73,6 +74,46 @@ export async function fetchArchives(username: string) {
   }
 
   return archives as string[];
+}
+
+export async function fetchRecentGamesByTimeClass<TimeClass extends ChessComTimedGameClass>({
+  username,
+  timeClasses,
+  count,
+  signal,
+}: {
+  username: string;
+  timeClasses: readonly TimeClass[];
+  count: number;
+  signal: AbortSignal;
+}): Promise<Array<{ game: RawChessComGame; timeClass: TimeClass }>> {
+  signal.throwIfAborted();
+  const archives = await fetchArchives(username);
+  const selected = new Map(timeClasses.map((timeClass) => [timeClass, [] as RawChessComGame[]]));
+
+  for (const archive of [...archives].reverse()) {
+    signal.throwIfAborted();
+    const response = await fetchJson(archive);
+    signal.throwIfAborted();
+    if (!Array.isArray(response.games)) {
+      throw new Error(`Chess.com returned an invalid games archive for ${archive}.`);
+    }
+    const games = response.games as RawChessComGame[];
+
+    for (const [timeClass, previous] of selected) {
+      if (previous.length >= count) continue;
+      const matching = games.filter((game) => game?.time_class === timeClass && isPlayerInGame(username, game));
+      selected.set(
+        timeClass,
+        dedupeGames([...previous, ...matching])
+          .sort(compareGamesForRecentPage)
+          .slice(0, count),
+      );
+    }
+    if ([...selected.values()].every((games) => games.length >= count)) break;
+  }
+
+  return [...selected].flatMap(([timeClass, games]) => games.map((game) => ({ game, timeClass })));
 }
 
 export async function fetchRecentGames({
@@ -220,7 +261,6 @@ async function fetchJson(url: string) {
 async function fetchJsonUncached(url: string, cacheOptions: { cache: 'no-store' } | { next: { revalidate: number } }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CHESSCOM_FETCH_TIMEOUT_MS);
-
   let response: Response;
 
   try {
@@ -231,21 +271,19 @@ async function fetchJsonUncached(url: string, cacheOptions: { cache: 'no-store' 
       },
       signal: controller.signal,
     });
+    if (response.ok) return (await response.json()) as Record<string, unknown>;
   } catch (error) {
     if (controller.signal.aborted) {
       throw new Error(`Chess.com request timed out for ${url}`);
     }
 
-    throw error;
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Unable to read Chess.com data for ${url}: ${detail}`, { cause: error });
   } finally {
     clearTimeout(timer);
   }
 
-  if (!response.ok) {
-    throw new Error(`Chess.com request failed for ${url}: HTTP ${response.status}`);
-  }
-
-  return response.json() as Promise<Record<string, unknown>>;
+  throw new Error(`Chess.com request failed for ${url}: HTTP ${response.status}`);
 }
 
 function isMonthlyArchiveUrl(url: string) {

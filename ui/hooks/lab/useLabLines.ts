@@ -558,7 +558,9 @@ export function useLabLines(
         params.set('username', normalizedChesscomUsername);
       }
 
-      const payload = await requestOpeningTreesJson<OpeningTreesPayload>(`/api/opening-trees?${params.toString()}`);
+      const payload = await requestOpeningTreesJson<
+        OpeningTreesPayload & { checkpoints?: OpeningCheckpointPayload | null }
+      >(`/api/opening-trees?${params.toString()}`);
 
       if (!isCurrent()) return;
 
@@ -571,9 +573,12 @@ export function useLabLines(
       loadingCheckpoints = true;
       setCheckpointLoading(true);
       params.set('checkpoint20', 'true');
-      const { checkpoint20ByRoot, playedByRoot, totalGamesBySide, missingPositions } =
-        await requestOpeningTreesJson<OpeningCheckpointPayload>(`/api/opening-trees?${params.toString()}`);
+      const checkpoints = normalizedChesscomUsername
+        ? payload.checkpoints
+        : await requestOpeningTreesJson<OpeningCheckpointPayload>(`/api/opening-trees?${params.toString()}`);
       if (!isCurrent()) return;
+      if (!checkpoints) throw new Error('The opening catalog response did not include move-10 data.');
+      const { checkpoint20ByRoot, playedByRoot, totalGamesBySide, missingPositions } = checkpoints;
 
       const countsByRoot = { ...checkpoint20ByRoot };
       setOpeningTrees(

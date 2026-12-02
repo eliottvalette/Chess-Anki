@@ -4,8 +4,9 @@ import { NextResponse } from 'next/server';
 
 import { buildReviewAnalyzeRequest } from '@/lib/analysis-profile';
 import { AsyncTtlCache } from '@/lib/async-ttl-cache';
-import { extractTag, fetchArchives, fetchRecentGames, inferOutcome, type RawChessComGame } from '@/lib/chesscom';
+import { extractTag, fetchRecentGamesByTimeClass, inferOutcome, type RawChessComGame } from '@/lib/chesscom';
 import { fetchLichessOpeningExplorer } from '@/lib/opening-book';
+import type { OpeningCheckpointPayload } from '@/lib/opening-checkpoint';
 import {
   buildDynamicCatalogEntries,
   buildOpeningCheckpointStats,
@@ -60,6 +61,7 @@ const EDGE_SELECT =
 const _CARD_SELECT = 'id,line_name,eco,side,answer_san,context,setup_moves,source_type,score_swing_cp';
 const MAX_ENGINE_IMPORT_NODES = 120;
 const MAX_LICHESS_IMPORT_NODES = 80;
+const CHESSCOM_ARCHIVE_SCAN_TIMEOUT_MS = 40_000;
 const openingGraphCache = new AsyncTtlCache<string, OpeningGraphDraft[]>({ maxEntries: 4, ttlMs: 60_000 });
 const openingCheckpointGamesCache = new AsyncTtlCache<string, OpeningTreeBuildInput[]>({
   maxEntries: 4,
@@ -67,7 +69,7 @@ const openingCheckpointGamesCache = new AsyncTtlCache<string, OpeningTreeBuildIn
 });
 const recentOpeningGraphCache = new AsyncTtlCache<string, RecentOpeningForest>({
   maxEntries: 8,
-  ttlMs: 60_000,
+  ttlMs: 300_000,
 });
 const openingProgressCache = new AsyncTtlCache<string, Map<string, ProgressEntry>>({ maxEntries: 4, ttlMs: 1_000 });
 const openingProfileCache = new AsyncTtlCache<string, TrainingProfileCookie | null>({
@@ -105,24 +107,16 @@ export async function GET(request: Request) {
       }
 
       if (url.searchParams.get('checkpoint20') === 'true') {
-        const { countsByRoot, playedByRoot, totalGamesBySide, missingPositions } = buildOpeningCheckpointStats(
-          games,
-          graphs,
-          browsePly,
-        );
-        return NextResponse.json({
-          checkpoint20ByRoot: Object.fromEntries(countsByRoot),
-          playedByRoot: Object.fromEntries(playedByRoot),
-          totalGamesBySide,
-          missingPositions,
-        });
+        return NextResponse.json(getOpeningCheckpoints(games, graphs, browsePly));
       }
 
-      return NextResponse.json({ trees: buildRecentDynamicBrowseSummaries(graphs, browsePly, new Map(), totalGames) });
+      const trees = buildRecentDynamicBrowseSummaries(graphs, browsePly, new Map(), totalGames);
+      const checkpoints = trees.length ? getOpeningCheckpoints(games, graphs, browsePly) : null;
+      return NextResponse.json({ trees, checkpoints });
     } catch (error) {
       return NextResponse.json(
         { error: error instanceof Error ? error.message : 'Unable to load public Chess.com games.' },
-        { status: 502 },
+        { status: error instanceof Error && error.name === 'TimeoutError' ? 504 : 502 },
       );
     }
   }
@@ -174,17 +168,7 @@ export async function GET(request: Request) {
       const games = graphs.length
         ? await loadOpeningCheckpointGames(supabase, profile.id, chesscomUsername || profile.username)
         : (await loadRecentOpeningForest(profile, chesscomUsername)).games;
-      const { countsByRoot, playedByRoot, totalGamesBySide, missingPositions } = buildOpeningCheckpointStats(
-        games,
-        graphs,
-        browsePly,
-      );
-      return NextResponse.json({
-        checkpoint20ByRoot: Object.fromEntries(countsByRoot),
-        playedByRoot: Object.fromEntries(playedByRoot),
-        totalGamesBySide,
-        missingPositions,
-      });
+      return NextResponse.json(getOpeningCheckpoints(games, graphs, browsePly));
     }
 
     const summaries =
@@ -831,6 +815,24 @@ type RecentOpeningForest = {
   games: OpeningTreeBuildInput[];
 };
 
+function getOpeningCheckpoints(
+  games: OpeningTreeBuildInput[],
+  graphs: OpeningGraphDraft[],
+  browsePly: number,
+): OpeningCheckpointPayload {
+  const { countsByRoot, playedByRoot, totalGamesBySide, missingPositions } = buildOpeningCheckpointStats(
+    games,
+    graphs,
+    browsePly,
+  );
+  return {
+    checkpoint20ByRoot: Object.fromEntries(countsByRoot),
+    playedByRoot: Object.fromEntries(playedByRoot),
+    totalGamesBySide,
+    missingPositions,
+  };
+}
+
 async function loadRecentOpeningForest(
   profile: TrainingProfileCookie | null,
   chesscomUsername: string,
@@ -840,20 +842,22 @@ async function loadRecentOpeningForest(
   const ownerProfileId = profile?.id ?? `public-${username}`;
   const cacheKey = `${ownerProfileId}:${username}:bullet-blitz-50`;
   const cached = await recentOpeningGraphCache.get(cacheKey, async () => {
-    const archives = await fetchArchives(username);
-    const pages = await Promise.all(
-      (['bullet', 'blitz'] as const).map(async (timeClass) => {
-        const page = await fetchRecentGames({
-          username,
-          archives,
-          count: 50,
-          timeClass,
-        });
-
-        return page.games.map((game) => ({ game, timeClass }));
-      }),
-    );
-    const inputs = buildRecentGameOpeningInputs(username, pages.flat());
+    const scanDeadline = new AbortController();
+    const timer = setTimeout(() => {
+      scanDeadline.abort(
+        new DOMException(
+          `Chess.com archive scan for ${username} exceeded ${CHESSCOM_ARCHIVE_SCAN_TIMEOUT_MS / 1000}s. Please retry.`,
+          'TimeoutError',
+        ),
+      );
+    }, CHESSCOM_ARCHIVE_SCAN_TIMEOUT_MS);
+    const recentGames = await fetchRecentGamesByTimeClass({
+      username,
+      timeClasses: ['bullet', 'blitz'] as const,
+      count: 50,
+      signal: scanDeadline.signal,
+    }).finally(() => clearTimeout(timer));
+    const inputs = buildRecentGameOpeningInputs(username, recentGames);
     const forest = buildFreshOpeningForest(inputs, {
       ownerProfileId,
       targetDepth: DEFAULT_OPENING_TARGET_DEPTH,

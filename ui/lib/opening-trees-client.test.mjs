@@ -53,6 +53,32 @@ test('requestOpeningTreesJson retries after an HTTP failure', async (context) =>
   assert.equal(fetchCount, 2);
 });
 
+test('public Lines can complete after 12 seconds while the response body is still loading', async (context) => {
+  invalidateOpeningTreesClientCache();
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let finish;
+  context.mock.method(globalThis, 'fetch', async (_url, { signal }) => ({
+    ok: true,
+    json: () =>
+      new Promise((resolve, reject) => {
+        finish = resolve;
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      }),
+  }));
+
+  const first = requestOpeningTreesJson('/api/opening-trees?username=player&browsePly=4');
+  await Promise.resolve();
+  context.mock.timers.tick(13_000);
+  finish({ trees: [] });
+  assert.deepEqual(await first, { trees: [] });
+
+  const retry = requestOpeningTreesJson('/api/opening-trees?username=player&browsePly=5');
+  const timeout = assert.rejects(retry, /timed out after 55s/);
+  await Promise.resolve();
+  context.mock.timers.tick(55_000);
+  await timeout;
+});
+
 test('attempts invalidate cached mastery only after a valid confirmation', async (context) => {
   invalidateOpeningTreesClientCache();
   const attempt = { nodeId: 'castle', attemptId: 'a1', correct: true };

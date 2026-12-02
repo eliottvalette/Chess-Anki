@@ -4,33 +4,31 @@ import { AsyncTtlCache } from './async-ttl-cache.ts';
 
 const openingTreesRequestCache = new AsyncTtlCache<string, unknown>({ maxEntries: 32, ttlMs: 15_000 });
 const OPENING_TREES_REQUEST_TIMEOUT_MS = 12_000;
+const PUBLIC_OPENING_TREES_REQUEST_TIMEOUT_MS = 55_000;
 
 export async function requestOpeningTreesJson<Payload>(url: string): Promise<Payload> {
   const result = await openingTreesRequestCache.get(url, async () => {
+    const username = new URLSearchParams(url.split('?')[1]).get('username')?.trim();
+    const timeoutMs = username ? PUBLIC_OPENING_TREES_REQUEST_TIMEOUT_MS : OPENING_TREES_REQUEST_TIMEOUT_MS;
     const controller = new AbortController();
-    const timer = globalThis.setTimeout(() => controller.abort(), OPENING_TREES_REQUEST_TIMEOUT_MS);
-
-    let response: Response;
+    const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      response = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
+      const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(payload?.error ?? `Opening trees request failed: HTTP ${response.status}`);
+      }
+      return await response.json();
     } catch (error) {
       if (controller.signal.aborted) {
-        throw new Error(`Opening trees request timed out after ${OPENING_TREES_REQUEST_TIMEOUT_MS / 1000}s.`);
+        throw new Error(`Opening trees request timed out after ${timeoutMs / 1000}s.`);
       }
 
       throw error;
     } finally {
       globalThis.clearTimeout(timer);
     }
-
-    const payload = (await response.json().catch(() => ({}))) as { error?: string };
-
-    if (!response.ok) {
-      throw new Error(payload.error ?? `Opening trees request failed: HTTP ${response.status}`);
-    }
-
-    return payload;
   });
 
   return result.value as Payload;
