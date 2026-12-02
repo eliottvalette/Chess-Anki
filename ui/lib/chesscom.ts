@@ -76,20 +76,21 @@ export async function fetchArchives(username: string) {
   return archives as string[];
 }
 
-export async function fetchRecentGamesByTimeClass<TimeClass extends ChessComTimedGameClass>({
+export async function fetchRecentGamesAcrossTimeClasses({
   username,
   timeClasses,
   count,
   signal,
 }: {
   username: string;
-  timeClasses: readonly TimeClass[];
+  timeClasses: readonly ChessComTimedGameClass[];
   count: number;
   signal: AbortSignal;
-}): Promise<Array<{ game: RawChessComGame; timeClass: TimeClass }>> {
+}): Promise<RawChessComGame[]> {
   signal.throwIfAborted();
   const archives = await fetchArchives(username);
-  const selected = new Map(timeClasses.map((timeClass) => [timeClass, [] as RawChessComGame[]]));
+  const allowedTimeClasses = new Set<string>(timeClasses);
+  let selected: RawChessComGame[] = [];
 
   for (const archive of [...archives].reverse()) {
     signal.throwIfAborted();
@@ -98,22 +99,14 @@ export async function fetchRecentGamesByTimeClass<TimeClass extends ChessComTime
     if (!Array.isArray(response.games)) {
       throw new Error(`Chess.com returned an invalid games archive for ${archive}.`);
     }
-    const games = response.games as RawChessComGame[];
-
-    for (const [timeClass, previous] of selected) {
-      if (previous.length >= count) continue;
-      const matching = games.filter((game) => game?.time_class === timeClass && isPlayerInGame(username, game));
-      selected.set(
-        timeClass,
-        dedupeGames([...previous, ...matching])
-          .sort(compareGamesForRecentPage)
-          .slice(0, count),
-      );
-    }
-    if ([...selected.values()].every((games) => games.length >= count)) break;
+    const matching = (response.games as RawChessComGame[]).filter(
+      (game) => game?.time_class && allowedTimeClasses.has(game.time_class) && isPlayerInGame(username, game),
+    );
+    selected = dedupeGames([...selected, ...matching]);
+    if (selected.length >= count) break;
   }
 
-  return [...selected].flatMap(([timeClass, games]) => games.map((game) => ({ game, timeClass })));
+  return selected.sort(compareGamesForRecentPage).slice(0, count);
 }
 
 export async function fetchRecentGames({

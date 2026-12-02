@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fetchRecentGames, fetchRecentGamesByTimeClass, toGameSummary } from './chesscom.ts';
+import { fetchRecentGames, fetchRecentGamesAcrossTimeClasses, toGameSummary } from './chesscom.ts';
 
 test('recent game summaries retain both Chess.com accuracies in board order', () => {
   const game = {
@@ -49,7 +49,7 @@ test('monthly Chess.com archives bypass the Next.js data cache and use the bound
   assert.equal(requests[0].options.next, undefined);
 });
 
-test('the Lines sample scans each month once until both time classes have enough distinct games', async (t) => {
+test('the Lines sample takes the newest distinct bullet and blitz games together without per-class quotas', async (t) => {
   const index = 'https://api.chess.com/pub/player/lines-test/games/archives';
   const months = ['09', '10', '11', '12'].map((month) => index.replace('archives', `2099/${month}`));
   const game = (id, end_time, time_class) => ({
@@ -62,9 +62,8 @@ test('the Lines sample scans each month once until both time classes have enough
   const blitz = game('z1', 11, 'blitz');
   const responses = new Map([
     [index, { archives: months }],
-    [months[3], { games: [game('b2', 13, 'bullet'), bullet, blitz] }],
-    [months[2], { games: [bullet, game('b3', 10, 'bullet'), blitz] }],
-    [months[1], { games: [game('z2', 9, 'blitz')] }],
+    [months[3], { games: [blitz, game('b2', 13, 'bullet'), game('r1', 14, 'rapid'), bullet] }],
+    [months[2], { games: [bullet, game('b3', 10, 'bullet'), blitz, game('z2', 9, 'blitz')] }],
   ]);
   const requests = [];
   let active = 0;
@@ -77,16 +76,16 @@ test('the Lines sample scans each month once until both time classes have enough
     return Response.json(responses.get(url));
   });
 
-  const games = await fetchRecentGamesByTimeClass({
+  const games = await fetchRecentGamesAcrossTimeClasses({
     username: 'lines-test',
     timeClasses: ['bullet', 'blitz'],
-    count: 2,
+    count: 4,
     signal: new AbortController().signal,
   });
-  assert.deepEqual(requests, [index, months[3], months[2], months[1]]);
+  assert.deepEqual(requests, [index, months[3], months[2]]);
   assert.deepEqual(
-    games.map(({ game }) => game.url.split('/').at(-1)),
-    ['b2', 'b1', 'z1', 'z2'],
+    games.map((game) => game.url.split('/').at(-1)),
+    ['b2', 'b1', 'z1', 'b3'],
   );
 });
 

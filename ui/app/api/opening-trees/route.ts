@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 
 import { buildReviewAnalyzeRequest } from '@/lib/analysis-profile';
 import { AsyncTtlCache } from '@/lib/async-ttl-cache';
-import { extractTag, fetchRecentGamesByTimeClass, inferOutcome, type RawChessComGame } from '@/lib/chesscom';
+import { extractTag, fetchRecentGamesAcrossTimeClasses, inferOutcome, type RawChessComGame } from '@/lib/chesscom';
 import { fetchLichessOpeningExplorer } from '@/lib/opening-book';
 import type { OpeningCheckpointPayload } from '@/lib/opening-checkpoint';
 import {
@@ -62,6 +62,7 @@ const _CARD_SELECT = 'id,line_name,eco,side,answer_san,context,setup_moves,sourc
 const MAX_ENGINE_IMPORT_NODES = 120;
 const MAX_LICHESS_IMPORT_NODES = 80;
 const CHESSCOM_ARCHIVE_SCAN_TIMEOUT_MS = 40_000;
+const RECENT_OPENING_GAME_COUNT = 100;
 const openingGraphCache = new AsyncTtlCache<string, OpeningGraphDraft[]>({ maxEntries: 4, ttlMs: 60_000 });
 const openingCheckpointGamesCache = new AsyncTtlCache<string, OpeningTreeBuildInput[]>({
   maxEntries: 4,
@@ -840,7 +841,7 @@ async function loadRecentOpeningForest(
   const username = chesscomUsername.trim().toLowerCase() || profile?.username.toLowerCase() || '';
   if (!username) throw new Error('A Chess.com username is required.');
   const ownerProfileId = profile?.id ?? `public-${username}`;
-  const cacheKey = `${ownerProfileId}:${username}:bullet-blitz-50`;
+  const cacheKey = `${ownerProfileId}:${username}:bullet+blitz:${RECENT_OPENING_GAME_COUNT}`;
   const cached = await recentOpeningGraphCache.get(cacheKey, async () => {
     const scanDeadline = new AbortController();
     const timer = setTimeout(() => {
@@ -851,10 +852,10 @@ async function loadRecentOpeningForest(
         ),
       );
     }, CHESSCOM_ARCHIVE_SCAN_TIMEOUT_MS);
-    const recentGames = await fetchRecentGamesByTimeClass({
+    const recentGames = await fetchRecentGamesAcrossTimeClasses({
       username,
-      timeClasses: ['bullet', 'blitz'] as const,
-      count: 50,
+      timeClasses: ['bullet', 'blitz'],
+      count: RECENT_OPENING_GAME_COUNT,
       signal: scanDeadline.signal,
     }).finally(() => clearTimeout(timer));
     const inputs = buildRecentGameOpeningInputs(username, recentGames);
@@ -874,11 +875,8 @@ async function loadRecentOpeningForest(
   return cached.value;
 }
 
-function buildRecentGameOpeningInputs(
-  username: string,
-  games: Array<{ game: RawChessComGame; timeClass: 'bullet' | 'blitz' }>,
-): OpeningTreeBuildInput[] {
-  return games.flatMap(({ game, timeClass }, index) => {
+function buildRecentGameOpeningInputs(username: string, games: RawChessComGame[]): OpeningTreeBuildInput[] {
+  return games.flatMap((game, index) => {
     const moves = parsePgnSanMoves(game.pgn);
     const trainSide = resolveRecentGameTrainSide(game, username);
 
@@ -890,7 +888,7 @@ function buildRecentGameOpeningInputs(
 
     return [
       {
-        id: `recent-lines-${timeClass}-${shortHash(`${game.url ?? ''}:${game.end_time ?? ''}:${index}`)}`,
+        id: `recent-lines-${game.time_class}-${shortHash(`${game.url ?? ''}:${game.end_time ?? ''}:${index}`)}`,
         name: moves.slice(0, 8).join(' ') || 'Opening',
         trainSide,
         moves,
