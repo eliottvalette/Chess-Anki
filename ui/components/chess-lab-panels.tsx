@@ -251,6 +251,8 @@ export const LinesPanel = memo(function LinesPanel({
   activeTree,
   activeTreeId,
   canOpenInReview,
+  checkpointLoading,
+  checkpointError,
   deckFeedback,
   deckPlaybackBusy,
   drillActive,
@@ -294,6 +296,8 @@ export const LinesPanel = memo(function LinesPanel({
   activeTree: OpeningTreeDetail | null;
   activeTreeId: string | null;
   canOpenInReview: boolean;
+  checkpointLoading: boolean;
+  checkpointError: string;
   deckFeedback: DeckFeedback | null;
   deckPlaybackBusy: boolean;
   drillActive: boolean;
@@ -365,8 +369,8 @@ export const LinesPanel = memo(function LinesPanel({
     [activeTree, activeTreeId, trees],
   );
   const activeOutcomeSource = activeTreeSummary ?? activeTree;
-  const whiteOutcomeBar = formatSideOutcomeBar(activeOutcomeSource, 'white');
-  const blackOutcomeBar = formatSideOutcomeBar(activeOutcomeSource, 'black');
+  const whiteOutcomeBar = formatSideOutcomeBar(activeOutcomeSource, 'white', checkpointLoading);
+  const blackOutcomeBar = formatSideOutcomeBar(activeOutcomeSource, 'black', checkpointLoading);
   const showNextLearnBranch = hasNextLearnBranch && learnBranchComplete && !inSession;
   const loadingKind: LinesLoadingKind | null = positionFilterLoading
     ? 'position'
@@ -506,6 +510,16 @@ export const LinesPanel = memo(function LinesPanel({
               kind={loadingKind}
             />
           ) : null}
+          {checkpointLoading ? (
+            <p className="m-0 text-[11px] text-(--text-muted)" role="status">
+              Evaluating move 10
+            </p>
+          ) : null}
+          {checkpointError ? (
+            <p className="m-0 text-xs text-(--text-muted)" role="alert">
+              {checkpointError}
+            </p>
+          ) : null}
           {!loadedUsername ? null : catalogTrees.length === 0 ? (
             loadingKind || actionError ? null : (
               <p className="m-0 text-sm leading-[1.45] text-(--text-muted)">
@@ -538,7 +552,7 @@ export const LinesPanel = memo(function LinesPanel({
                       : 'bg-[rgba(168,216,160,0.025)] hover:bg-[rgba(168,216,160,0.045)]';
                     const evalFillPercent =
                       tree.openingEvalCp == null ? null : formatOpeningEvalFillPercent(tree.openingEvalCp);
-                    const outcomeBar = formatSideOutcomeBar(tree, trainSide);
+                    const outcomeBar = formatSideOutcomeBar(tree, trainSide, checkpointLoading);
                     const presence = tree.presenceBySide?.[trainSide];
 
                     return (
@@ -838,30 +852,25 @@ function formatLineCount(count: number, side: 'white' | 'black') {
   return `${count} ${count === 1 ? 'line' : 'lines'} ${side}`;
 }
 
-function formatSideOutcomeBar(tree: OpeningTreeSummary | null, side: 'white' | 'black') {
-  return formatCheckpointBar(tree, [side]);
-}
-
-function formatCheckpointBar(tree: OpeningTreeSummary | null, sides: Array<'white' | 'black'>): OutcomeBarModel {
-  const totals = { eligible: 0, evaluated: 0, positive: 0, negative: 0 };
-  for (const side of sides) {
-    const counts = tree?.checkpoint20?.[side];
-    if (!counts) continue;
-    totals.eligible += counts.eligible;
-    totals.evaluated += counts.evaluated;
-    totals.positive += counts.positive;
-    totals.negative += counts.negative;
-  }
-
-  const { eligible, evaluated, positive, negative } = totals;
+function formatSideOutcomeBar(tree: OpeningTreeSummary | null, side: 'white' | 'black', loading: boolean) {
+  const { eligible, evaluated, positive, negative } = tree?.checkpoint20?.[side] ?? {
+    eligible: 0,
+    evaluated: 0,
+    positive: 0,
+    negative: 0,
+  };
   const positivePercent = eligible ? (100 * positive) / eligible : 0;
+  const scorePending = loading && (evaluated < eligible || !tree?.presenceBySide);
+  const title = evaluated
+    ? `After 10 moves · ${positivePercent.toFixed(1)}% in your favor · ${positive} positive · ${negative} negative · ${evaluated - positive - negative} equal · ${evaluated}/${eligible} evaluated`
+    : scorePending
+      ? 'Evaluating move 10'
+      : 'No evaluations available after 10 moves';
   return {
     hasPresence: evaluated > 0,
     positivePercent,
     negativePercent: eligible ? (100 * negative) / eligible : 0,
-    title: evaluated
-      ? `After 10 moves · ${positivePercent.toFixed(1)}% in your favor · ${positive} positive · ${negative} negative · ${evaluated - positive - negative} equal · ${evaluated}/${eligible} evaluated`
-      : 'No evaluations available after 10 moves',
+    title,
   };
 }
 

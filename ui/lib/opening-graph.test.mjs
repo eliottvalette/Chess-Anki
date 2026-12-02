@@ -618,4 +618,17 @@ test('opening checkpoint weights actual games at ply 20 from the training side',
     white: { eligible: 4, evaluated: 3, positive: 3, negative: 0 },
     black: { eligible: 2, evaluated: 2, positive: 0, negative: 2 },
   });
+
+  const missingMoves = parseSanMoves(unevaluated.moves);
+  assert.deepEqual(stats.missingPositions, [
+    {
+      fen: missingMoves[19].fenAfter,
+      moves: missingMoves.map((move) => move.uci),
+      gamesByRoot: { 'e2e4 e7e5': { white: 1, black: 0 } },
+    },
+  ]);
+
+  const publicStats = buildOpeningCheckpointStats(games, [], 2);
+  assert.equal(publicStats.missingPositions.length, 2);
+  assert.deepEqual(publicStats.missingPositions[0].gamesByRoot, { 'e2e4 e7e5': { white: 3, black: 2 } });
 });

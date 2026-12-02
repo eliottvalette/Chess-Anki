@@ -1,5 +1,10 @@
 import { Chess } from 'chess.js';
 
+import {
+  OPENING_CHECKPOINT_PLY,
+  type OpeningCheckpointPosition,
+  recordOpeningCheckpointScore,
+} from './opening-checkpoint.ts';
 import type {
   OpeningCheckpointCounts,
   OpeningEdgeDraft,
@@ -631,6 +636,7 @@ export function buildOpeningCheckpointStats(
 
   const countsByRoot = new Map<string, Record<OpeningSide, OpeningCheckpointCounts>>();
   const playedByRoot = new Map<string, Record<OpeningSide, number>>();
+  const missingByHistory = new Map<string, OpeningCheckpointPosition>();
   const totalGamesBySide = { white: 0, black: 0 };
   for (const game of games) {
     if (game.source !== 'recent_game') continue;
@@ -638,7 +644,7 @@ export function buildOpeningCheckpointStats(
     totalGamesBySide[game.trainSide] += weight;
     if (game.moves.length < browsePly) continue;
 
-    const moves = parseSanMoves(game.moves.slice(0, Math.max(20, browsePly)));
+    const moves = parseSanMoves(game.moves.slice(0, Math.max(OPENING_CHECKPOINT_PLY, browsePly)));
     if (moves.length < browsePly) continue;
 
     const key = moves
@@ -648,7 +654,7 @@ export function buildOpeningCheckpointStats(
     const played = playedByRoot.get(key) ?? { white: 0, black: 0 };
     played[game.trainSide] += weight;
     playedByRoot.set(key, played);
-    if (moves.length < 20) continue;
+    if (moves.length < OPENING_CHECKPOINT_PLY) continue;
 
     const counts = countsByRoot.get(key) ?? {
       white: { eligible: 0, evaluated: 0, positive: 0, negative: 0 },
@@ -658,16 +664,22 @@ export function buildOpeningCheckpointStats(
     const side = counts[game.trainSide];
     side.eligible += weight;
 
-    const cp = evalByFen.get(normalizeOpeningFen(moves[19].fenAfter));
-    if (cp == null) continue;
+    const fen = moves[OPENING_CHECKPOINT_PLY - 1].fenAfter;
+    const cp = evalByFen.get(normalizeOpeningFen(fen));
+    if (cp != null) {
+      recordOpeningCheckpointScore(side, game.trainSide, cp, weight);
+      continue;
+    }
 
-    side.evaluated += weight;
-    const playerCp = game.trainSide === 'white' ? cp : -cp;
-    if (playerCp > 0) side.positive += weight;
-    if (playerCp < 0) side.negative += weight;
+    const checkpointMoves = moves.slice(0, OPENING_CHECKPOINT_PLY).map((move) => move.uci);
+    const historyKey = checkpointMoves.join(' ');
+    const position = missingByHistory.get(historyKey) ?? { fen, moves: checkpointMoves, gamesByRoot: {} };
+    position.gamesByRoot[key] ??= { white: 0, black: 0 };
+    position.gamesByRoot[key][game.trainSide] += weight;
+    missingByHistory.set(historyKey, position);
   }
 
-  return { countsByRoot, playedByRoot, totalGamesBySide };
+  return { countsByRoot, playedByRoot, totalGamesBySide, missingPositions: [...missingByHistory.values()] };
 }
 
 export function findDynamicCatalogEntry(

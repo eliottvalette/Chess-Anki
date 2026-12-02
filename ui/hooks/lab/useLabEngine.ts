@@ -66,7 +66,7 @@ export function useLabEngine(
       cacheKey: string,
       fen: string,
       moves: string[],
-      requestInitialFen = initialFen,
+      requestInitialFen: string | null,
       profile: PositionAnalysisProfile = 'review',
     ) => {
       const cachedAnalysis = positionCacheRef.current.get(cacheKey);
@@ -100,7 +100,7 @@ export function useLabEngine(
       positionInFlightRef.current.set(cacheKey, request);
       return request;
     },
-    [initialFen],
+    [],
   );
 
   const analyzeTimelineDeep = useCallback(

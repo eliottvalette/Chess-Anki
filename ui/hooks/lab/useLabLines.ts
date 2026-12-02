@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
-import { startTransition, useCallback, useEffect, useRef } from 'react';
-import type { WorkspaceMode } from '@/lib/analysis-types';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
+import type { AnalysisResult, WorkspaceMode } from '@/lib/analysis-types';
 import type { StoredMove } from '@/lib/chess-analysis-client';
 import {
   appendStoredMoveFromUci,
@@ -11,12 +11,14 @@ import { type ChessSoundKey, getMoveSoundSequence } from '@/lib/chess-sounds';
 import {
   DRILL_OPPONENT_DELAY_MS,
   delay,
+  getTimelinePositionCacheKey,
   LINES_LINE_PREVIEW_DELAY_MS,
   LINES_ROOT_PREVIEW_MOVE_DELAY_MS,
   type OpeningTreesPayload,
   readJsonResponse,
 } from '@/lib/lab-helpers';
 import { appendLinesStudySessionEntry, createLinesStudySessionLog } from '@/lib/lines-study-session-log.ts';
+import { type OpeningCheckpointPayload, recordOpeningCheckpointScore } from '@/lib/opening-checkpoint';
 import {
   alignOpeningTreeWithBoardPosition,
   applyOpeningTreeNodeAttempt,
@@ -62,6 +64,8 @@ import type { useLinesSession } from './useLinesSession';
 
 type LinesSessionApi = ReturnType<typeof useLinesSession>;
 
+const CHECKPOINT_BATCH_SIZE = 2;
+
 export function useLabLines(
   state: LabState,
   context: {
@@ -75,6 +79,12 @@ export function useLabLines(
     ) => Promise<boolean | undefined>;
     clearSelection: () => void;
     clearVariation: () => void;
+    fetchCachedPositionAnalysis: (
+      cacheKey: string,
+      fen: string,
+      moves: string[],
+      initialFen: string | null,
+    ) => Promise<AnalysisResult>;
     positionRequestIdRef: React.MutableRefObject<number>;
     timelineRequestIdRef: React.MutableRefObject<number>;
     deckReplayInitialFenRef: React.MutableRefObject<string | null>;
@@ -156,6 +166,7 @@ export function useLabLines(
   }, [historyIndex, initialFen, moveHistory]);
 
   const {
+    fetchCachedPositionAnalysis,
     cancelSoundSequence,
     playSound,
     playSoundSequence,
@@ -524,10 +535,20 @@ export function useLabLines(
     ],
   );
 
+  const [checkpointLoading, setCheckpointLoading] = useState(false);
+  const [checkpointError, setCheckpointError] = useState('');
+  const cancelOpeningTreesLoad = useCallback(() => {
+    openingTreesRequestIdRef.current += 1;
+  }, []);
+
   const loadOpeningTrees = useCallback(async () => {
     const requestId = ++openingTreesRequestIdRef.current;
+    const isCurrent = () => openingTreesRequestIdRef.current === requestId;
     setOpeningTreesLoading(true);
     setOpeningTreeActionError('');
+    setCheckpointLoading(false);
+    setCheckpointError('');
+    let loadingCheckpoints = false;
 
     try {
       const params = new URLSearchParams({ browsePly: String(minForcedPlies) });
@@ -539,9 +560,7 @@ export function useLabLines(
 
       const payload = await requestOpeningTreesJson<OpeningTreesPayload>(`/api/opening-trees?${params.toString()}`);
 
-      if (openingTreesRequestIdRef.current !== requestId) {
-        return;
-      }
+      if (!isCurrent()) return;
 
       const nextTrees = payload.trees ?? [];
       setOpeningTrees(nextTrees);
@@ -549,46 +568,97 @@ export function useLabLines(
 
       if (nextTrees.length === 0) return;
 
+      loadingCheckpoints = true;
+      setCheckpointLoading(true);
       params.set('checkpoint20', 'true');
-      void requestOpeningTreesJson<{
-        checkpoint20ByRoot: Record<string, OpeningTreeSummary['checkpoint20']>;
-        playedByRoot: Record<string, Record<OpeningSide, number>>;
-        totalGamesBySide: Record<OpeningSide, number>;
-      }>(`/api/opening-trees?${params.toString()}`)
-        .then(({ checkpoint20ByRoot, playedByRoot, totalGamesBySide }) => {
-          if (openingTreesRequestIdRef.current === requestId) {
-            setOpeningTrees((current) =>
-              current.map((tree) => {
-                const root = tree.rootUci.join(' ');
-                const played = playedByRoot[root];
-                return {
-                  ...tree,
-                  checkpoint20: checkpoint20ByRoot[root],
-                  presenceBySide: {
-                    white: { games: played?.white ?? 0, total: totalGamesBySide.white },
-                    black: { games: played?.black ?? 0, total: totalGamesBySide.black },
-                  },
-                };
-              }),
+      const { checkpoint20ByRoot, playedByRoot, totalGamesBySide, missingPositions } =
+        await requestOpeningTreesJson<OpeningCheckpointPayload>(`/api/opening-trees?${params.toString()}`);
+      if (!isCurrent()) return;
+
+      const countsByRoot = { ...checkpoint20ByRoot };
+      setOpeningTrees(
+        nextTrees.map((tree) => {
+          const root = tree.rootUci.join(' ');
+          const played = playedByRoot[root];
+          return {
+            ...tree,
+            checkpoint20: checkpoint20ByRoot[root],
+            presenceBySide: {
+              white: { games: played?.white ?? 0, total: totalGamesBySide.white },
+              black: { games: played?.black ?? 0, total: totalGamesBySide.black },
+            },
+          };
+        }),
+      );
+
+      let firstError: unknown;
+      for (let start = 0; start < missingPositions.length && isCurrent(); start += CHECKPOINT_BATCH_SIZE) {
+        const batch = missingPositions.slice(start, start + CHECKPOINT_BATCH_SIZE);
+        const results = await Promise.allSettled(
+          batch.map(async ({ fen, moves, gamesByRoot }) => {
+            const analysis = await fetchCachedPositionAnalysis(
+              getTimelinePositionCacheKey(null, moves),
+              fen,
+              moves,
+              null,
             );
+            const score = analysis.whitePerspective?.value;
+            if (score == null || !Number.isFinite(score)) throw new Error(`Stockfish returned no score for ${fen}.`);
+            return { score, gamesByRoot };
+          }),
+        );
+        if (!isCurrent()) return;
+
+        const updatedByRoot = new Map<string, OpeningCheckpointPayload['checkpoint20ByRoot'][string]>();
+        for (const result of results) {
+          if (result.status === 'rejected') {
+            firstError ??= result.reason;
+            continue;
           }
-        })
-        .catch((error: unknown) => {
-          if (openingTreesRequestIdRef.current === requestId) {
-            const message = error instanceof Error ? error.message : String(error);
-            setOpeningTreeActionError(`Unable to load move-10 evaluations. ${message}`);
+          const { score, gamesByRoot } = result.value;
+          for (const [root, games] of Object.entries(gamesByRoot)) {
+            const previous = countsByRoot[root];
+            const counts = { white: { ...previous.white }, black: { ...previous.black } };
+            recordOpeningCheckpointScore(counts.white, 'white', score, games.white);
+            recordOpeningCheckpointScore(counts.black, 'black', score, games.black);
+            countsByRoot[root] = counts;
+            updatedByRoot.set(root, counts);
           }
-        });
+        }
+
+        if (updatedByRoot.size > 0) {
+          setOpeningTrees((current) =>
+            current.map((tree) => {
+              const counts = updatedByRoot.get(tree.rootUci.join(' '));
+              return counts ? { ...tree, checkpoint20: counts } : tree;
+            }),
+          );
+        }
+      }
+      if (firstError != null) throw firstError;
     } catch (error) {
-      if (openingTreesRequestIdRef.current === requestId) {
-        setOpeningTreeActionError(error instanceof Error ? error.message : 'Unable to load opening trees.');
+      if (isCurrent()) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (loadingCheckpoints) {
+          setCheckpointError(`Unable to complete move-10 evaluations. ${message}`);
+        } else {
+          setOpeningTreeActionError(message);
+        }
       }
     } finally {
-      if (openingTreesRequestIdRef.current === requestId) {
+      if (isCurrent()) {
         setOpeningTreesLoading(false);
+        setCheckpointLoading(false);
       }
     }
-  }, [linesUsername, minForcedPlies, setOpeningTreeActionError, setOpeningTrees, setOpeningTreesLoading]);
+  }, [
+    fetchCachedPositionAnalysis,
+    linesUsername,
+    minForcedPlies,
+    setOpeningTreeActionError,
+    setOpeningTrees,
+    setOpeningTreesLoading,
+  ]);
 
   const importRecentOpeningTrees = useCallback(async () => {
     setOpeningTreeActionLoading(true);
@@ -1753,6 +1823,9 @@ export function useLabLines(
 
   return {
     loadOpeningTrees,
+    cancelOpeningTreesLoad,
+    checkpointLoading,
+    checkpointError,
     importRecentOpeningTrees,
     advanceDrillToStep,
     advanceReviewCard,

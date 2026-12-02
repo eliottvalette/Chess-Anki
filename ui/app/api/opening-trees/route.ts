@@ -105,11 +105,16 @@ export async function GET(request: Request) {
       }
 
       if (url.searchParams.get('checkpoint20') === 'true') {
-        const { countsByRoot, playedByRoot, totalGamesBySide } = buildOpeningCheckpointStats(games, graphs, browsePly);
+        const { countsByRoot, playedByRoot, totalGamesBySide, missingPositions } = buildOpeningCheckpointStats(
+          games,
+          graphs,
+          browsePly,
+        );
         return NextResponse.json({
           checkpoint20ByRoot: Object.fromEntries(countsByRoot),
           playedByRoot: Object.fromEntries(playedByRoot),
           totalGamesBySide,
+          missingPositions,
         });
       }
 
@@ -169,11 +174,16 @@ export async function GET(request: Request) {
       const games = graphs.length
         ? await loadOpeningCheckpointGames(supabase, profile.id, chesscomUsername || profile.username)
         : (await loadRecentOpeningForest(profile, chesscomUsername)).games;
-      const { countsByRoot, playedByRoot, totalGamesBySide } = buildOpeningCheckpointStats(games, graphs, browsePly);
+      const { countsByRoot, playedByRoot, totalGamesBySide, missingPositions } = buildOpeningCheckpointStats(
+        games,
+        graphs,
+        browsePly,
+      );
       return NextResponse.json({
         checkpoint20ByRoot: Object.fromEntries(countsByRoot),
         playedByRoot: Object.fromEntries(playedByRoot),
         totalGamesBySide,
+        missingPositions,
       });
     }
 

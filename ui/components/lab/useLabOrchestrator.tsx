@@ -542,8 +542,14 @@ export function useLabOrchestrator() {
     [currentFen, currentLineKey, currentMoveList],
   );
 
-  const { analyzeTimelineDeep, clearEngineCache, positionCacheRef, positionInFlightRef, timelineBatchInFlightRef } =
-    useLabEngine(labState, engineContext);
+  const {
+    analyzeTimelineDeep,
+    clearEngineCache,
+    fetchCachedPositionAnalysis,
+    positionCacheRef,
+    positionInFlightRef,
+    timelineBatchInFlightRef,
+  } = useLabEngine(labState, engineContext);
 
   const linesEngineSuspended = engineContext.skipLinesEngineAnalysis;
 
@@ -1381,6 +1387,7 @@ export function useLabOrchestrator() {
       playDeckReplayToIndex,
       clearSelection,
       clearVariation,
+      fetchCachedPositionAnalysis,
       positionRequestIdRef,
       timelineRequestIdRef,
       deckReplayInitialFenRef,
@@ -1396,6 +1403,7 @@ export function useLabOrchestrator() {
     [
       clearSelection,
       clearVariation,
+      fetchCachedPositionAnalysis,
       playDeckReplayToIndex,
       cancelSoundSequence,
       playSound,
@@ -1412,6 +1420,9 @@ export function useLabOrchestrator() {
 
   const {
     loadOpeningTrees,
+    cancelOpeningTreesLoad,
+    checkpointLoading,
+    checkpointError,
     importRecentOpeningTrees,
     advanceDrillToStep,
     advanceReviewCard,
@@ -1517,7 +1528,9 @@ export function useLabOrchestrator() {
     }
 
     void loadOpeningTrees();
+    return cancelOpeningTreesLoad;
   }, [
+    cancelOpeningTreesLoad,
     loadOpeningTrees,
     mode,
     labState.linesUsername,
@@ -2829,6 +2842,8 @@ export function useLabOrchestrator() {
     selectSaveDeck,
     fetchRecentChessGames,
     loadOpeningTrees,
+    checkpointLoading,
+    checkpointError,
     preloadingGameLink,
     recentGamesWithAccuracy,
     deleteActiveDeckCard,
