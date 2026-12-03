@@ -627,6 +627,7 @@ export function useLabLines(
             maximum[side] = await maxFirstDeviationPly(
               histories[side]!,
               side,
+              tree.rootUci.length,
               async (fen, moves) =>
                 (await fetchCachedPositionAnalysis(getTimelinePositionCacheKey(null, moves), fen, moves, null))
                   .bestMove,

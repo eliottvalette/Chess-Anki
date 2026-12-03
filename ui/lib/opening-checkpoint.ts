@@ -32,6 +32,7 @@ export function recordOpeningCheckpointScore(
 export async function maxFirstDeviationPly(
   histories: string[][],
   side: OpeningSide,
+  presetPly: number,
   bestMove: (fen: string, moves: string[]) => Promise<string | null>,
   isCurrent: () => boolean,
 ): Promise<number | null> {
@@ -41,12 +42,12 @@ export async function maxFirstDeviationPly(
     const moves: string[] = [];
     for (const san of history) {
       if (!isCurrent()) return null;
-      const playerTurn = board.turn() === (side === 'white' ? 'w' : 'b');
-      const best = playerTurn ? await bestMove(board.fen(), [...moves]) : null;
-      if (playerTurn && !best) throw new Error(`Missing best move at ply ${moves.length + 1}.`);
+      const shouldEvaluate = moves.length >= presetPly && board.turn() === (side === 'white' ? 'w' : 'b');
+      const best = shouldEvaluate ? await bestMove(board.fen(), [...moves]) : null;
+      if (shouldEvaluate && !best) throw new Error(`Missing best move at ply ${moves.length + 1}.`);
       const played = board.move(san);
       moves.push(played.lan);
-      if (playerTurn && played.lan !== best) {
+      if (shouldEvaluate && played.lan !== best) {
         maximum = Math.max(maximum ?? 0, moves.length);
         break;
       }

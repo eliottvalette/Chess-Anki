@@ -39,7 +39,19 @@ export async function buildLinesStudyTree(
 
   type Position = { node: OpeningTreeNode; moves: string[] };
   const sourceNodes = new Map(tree.nodes.map((node) => [node.fenKey, node]));
-  const previousNodes = new Map(previousStudy?.nodes.map((node) => [node.fenKey, node]));
+  const compatibleStudy =
+    previousStudy?.id === tree.id &&
+    previousStudy.rootFenKey === tree.rootFenKey &&
+    previousStudy.studyTrainSide === trainSide
+      ? previousStudy
+      : undefined;
+  const previousNodes = new Map(compatibleStudy?.nodes.map((node) => [node.fenKey, node]));
+  const previousEdges = new Map<string, OpeningTreeEdge[]>();
+  for (const edge of compatibleStudy?.edges ?? []) {
+    const outgoing = previousEdges.get(edge.fromNodeId) ?? [];
+    outgoing.push(edge);
+    previousEdges.set(edge.fromNodeId, outgoing);
+  }
   const recordedEdges = new Map<string, OpeningTreeEdge[]>();
   for (const edge of tree.edges) {
     const edges = recordedEdges.get(edge.fromNodeId) ?? [];
@@ -97,6 +109,12 @@ export async function buildLinesStudyTree(
   async function studyContinuations({ node, moves }: Position) {
     const game = new Chess(node.fen);
     if (node.ply >= tree.targetDepth || game.isGameOver()) return [];
+    const previous = previousNodes.get(node.fenKey);
+    const preparedEdges = previous && previousEdges.get(previous.id);
+    if (previous?.bestUci && preparedEdges?.some((edge) => edge.isEngineBest && edge.uci === previous.bestUci)) {
+      node.evalCp = previous.evalCp;
+      return preparedEdges.map((edge) => ({ uci: edge.uci, source: edge, isBest: edge.isEngineBest }));
+    }
     const analysis = await analyzePosition(node.fen, moves);
     signal.throwIfAborted();
     const bestUci = analysis.bestMove;

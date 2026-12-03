@@ -2892,3 +2892,26 @@ test('alignOpeningTreeWithBoardPosition re-roots learn drill after free play e4 
   assert.equal(path[0]?.bestUci, 'e4d5');
   assert.deepEqual(buildLearnDrillReplayUcis(path), []);
 });
+
+test('changing the study cap preserves the engine main line even when a deeper branch has lower mastery', () => {
+  const tree = buildDeepOffMainForkLearnTree();
+  tree.studyTrainSide = 'black';
+  for (const [id, uci] of [
+    ['root', 'root-main'],
+    ['main-fork', 'main-b'],
+  ]) {
+    tree.nodes.find((node) => node.id === id).bestUci = uci;
+    tree.edges.find((edge) => edge.fromNodeId === id && edge.uci === uci).isEngineBest = true;
+  }
+  for (const [limit, expected] of [
+    [2, ['root-main', 'main-best']],
+    [0, ['root-main', 'main-best', 'main-b']],
+  ]) {
+    const result = pickLearnBranch(applyLearnMaxPlyToOpeningTree(tree, limit), 'black', []);
+    assert.deepEqual(
+      result.path.slice(1).map((step) => step.edgeUciFromParent),
+      expected,
+    );
+    assert.equal(result.branchEdgeId, 'root-main');
+  }
+});

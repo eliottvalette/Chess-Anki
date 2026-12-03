@@ -99,3 +99,30 @@ test('an opponent can play the engine move or a recorded error for either traini
     assert.equal(study.rootPly, scenario.root.length);
   }
 });
+
+test('changing the study cap keeps the expected move of a single prepared line', async () => {
+  const root = [...SCOTCH, 'Nf6'];
+  const raw = makeTree('white', root, [[...root, 'Be3']], 14);
+  const signal = new AbortController().signal;
+  const short = await buildLinesStudyTree(raw, 'white', async () => analysis('d4c6', 40), signal);
+  const long = await buildLinesStudyTree(
+    { ...raw, targetDepth: raw.targetDepth + 1 },
+    'white',
+    async ({ moves }) => {
+      assert.equal(moves.length, root.length + 1);
+      return analysis('b7c6', 30);
+    },
+    signal,
+    short,
+  );
+  const shortened = await buildLinesStudyTree(
+    raw,
+    'white',
+    async () => assert.fail('Unexpected reanalysis'),
+    signal,
+    long,
+  );
+  for (const study of [short, long, shortened]) {
+    assert.equal(buildDrillPath(study, { trainSide: 'white' })[0].bestSan, 'Nxc6');
+  }
+});

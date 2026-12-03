@@ -1959,7 +1959,7 @@ export function extendDrillPathFromNode(
 
 type LearnBranchTree = Pick<
   OpeningTreeDetail,
-  'nodes' | 'edges' | 'rootSan' | 'rootPly' | 'rootFenKey' | 'targetDepth'
+  'nodes' | 'edges' | 'rootSan' | 'rootPly' | 'rootFenKey' | 'targetDepth' | 'studyTrainSide'
 >;
 
 function buildLearnReachableParentEdges(
@@ -2104,6 +2104,19 @@ export function pickLearnBranch(
   branchForkNodeId: string | null;
   branchEdgeUci: string | null;
 } {
+  if (tree.studyTrainSide === trainSide && completedBranches.length === 0) {
+    const path = buildDrillPath(tree, { trainSide });
+    const forkNodeId = listOpponentForksOnMainLine(tree, trainSide)[0];
+    const next = forkNodeId ? path[path.findIndex((step) => step.nodeId === forkNodeId) + 1] : null;
+    const edge = next && tree.edges.find((edge) => edge.fromNodeId === forkNodeId && edge.toNodeId === next.nodeId);
+    return {
+      path,
+      branchForkNodeId: edge?.fromNodeId ?? null,
+      branchEdgeId: edge?.id ?? null,
+      branchEdgeUci: edge?.uci ?? null,
+    };
+  }
+
   const forkNodeIds = listLearnBranchForkCandidates(tree, trainSide);
 
   if (forkNodeIds.length === 0) {

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { maxFirstDeviationPly } from './opening-checkpoint.ts';
+
 import {
   attachPrecomputedOpeningEvals,
   buildCatalogEntries,
@@ -631,4 +633,22 @@ test('opening checkpoint weights actual games at ply 20 from the training side',
   const publicStats = buildOpeningCheckpointStats(games, [], 2);
   assert.equal(publicStats.missingPositions.length, 2);
   assert.deepEqual(publicStats.missingPositions[0].gamesByRoot, { 'e2e4 e7e5': { white: 3, black: 2 } });
+});
+
+test('Max ply measures the first deviation after the preset in absolute plies', async () => {
+  const preset = 'e4 e5 Nf3 Nc6 Bc4'.split(' ');
+  const histories = [preset, [...preset, 'd6'], [...preset, 'Bc5', 'd3', 'a6']];
+  const evaluated = [];
+  const maximum = await maxFirstDeviationPly(
+    histories,
+    'black',
+    preset.length,
+    async (_, moves) => {
+      evaluated.push(moves.length + 1);
+      return moves.length === 5 ? 'f8c5' : 'g8f6';
+    },
+    () => true,
+  );
+  assert.deepEqual(evaluated, [6, 6, 8]);
+  assert.equal(maximum, 8);
 });
