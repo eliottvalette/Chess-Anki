@@ -579,10 +579,15 @@ export const LinesPanel = memo(function LinesPanel({
                             {tree.masteryScore > 0 ? formatMasteryScoreLabel(tree.masteryScore) : 'New'}
                           </span>
                         </span>
-                        <span className="block text-[11px] leading-[1.35] text-(--text-muted)">
-                          {presence?.total
-                            ? `${formatPresenceLabel((100 * presence.games) / presence.total)} as ${trainSide === 'white' ? 'White' : 'Black'}`
-                            : '— presence'}
+                        <span className="flex w-full items-baseline justify-between gap-2 text-[11px] leading-[1.35] text-(--text-muted)">
+                          <span>
+                            {presence?.total
+                              ? `${formatPresenceLabel((100 * presence.games) / presence.total)} as ${trainSide === 'white' ? 'White' : 'Black'}`
+                              : '— presence'}
+                          </span>
+                          <span className="shrink-0 text-right tabular-nums">
+                            Max ply {tree.maxFirstDeviationBySide?.[trainSide] ?? '—'}
+                          </span>
                         </span>
                         <span className="grid grid-cols-2 gap-2.5 [&_span]:text-[10px] font-normal leading-none text-(--text-soft)">
                           <span>

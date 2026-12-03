@@ -119,6 +119,7 @@ export type OpeningTreeSummary = {
   blackLossCount?: number;
   blackDrawCount?: number;
   presencePercent?: number;
+  maxFirstDeviationBySide?: Partial<Record<OpeningSide, number | null>>;
   presenceBySide?: Record<OpeningSide, { games: number; total: number }>;
   openingEvalCp?: number | null;
   checkpoint20?: Record<OpeningSide, OpeningCheckpointCounts>;

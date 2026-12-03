@@ -636,6 +636,7 @@ export function buildOpeningCheckpointStats(
 
   const countsByRoot = new Map<string, Record<OpeningSide, OpeningCheckpointCounts>>();
   const playedByRoot = new Map<string, Record<OpeningSide, number>>();
+  const historiesByRoot: Record<string, Partial<Record<OpeningSide, string[][]>>> = {};
   const missingByHistory = new Map<string, OpeningCheckpointPosition>();
   const totalGamesBySide = { white: 0, black: 0 };
   for (const game of games) {
@@ -654,6 +655,9 @@ export function buildOpeningCheckpointStats(
     const played = playedByRoot.get(key) ?? { white: 0, black: 0 };
     played[game.trainSide] += weight;
     playedByRoot.set(key, played);
+    historiesByRoot[key] ??= {};
+    historiesByRoot[key][game.trainSide] ??= [];
+    historiesByRoot[key][game.trainSide]!.push(game.moves);
     if (moves.length < OPENING_CHECKPOINT_PLY) continue;
 
     const counts = countsByRoot.get(key) ?? {
@@ -679,7 +683,13 @@ export function buildOpeningCheckpointStats(
     missingByHistory.set(historyKey, position);
   }
 
-  return { countsByRoot, playedByRoot, totalGamesBySide, missingPositions: [...missingByHistory.values()] };
+  return {
+    countsByRoot,
+    playedByRoot,
+    totalGamesBySide,
+    historiesByRoot,
+    missingPositions: [...missingByHistory.values()],
+  };
 }
 
 export function findDynamicCatalogEntry(

@@ -828,14 +828,12 @@ function getOpeningCheckpoints(
   graphs: OpeningGraphDraft[],
   browsePly: number,
 ): OpeningCheckpointPayload {
-  const { countsByRoot, playedByRoot, totalGamesBySide, missingPositions } = buildOpeningCheckpointStats(
-    games,
-    graphs,
-    browsePly,
-  );
+  const { countsByRoot, playedByRoot, totalGamesBySide, historiesByRoot, missingPositions } =
+    buildOpeningCheckpointStats(games, graphs, browsePly);
   return {
     checkpoint20ByRoot: Object.fromEntries(countsByRoot),
     playedByRoot: Object.fromEntries(playedByRoot),
+    historiesByRoot,
     totalGamesBySide,
     missingPositions,
   };

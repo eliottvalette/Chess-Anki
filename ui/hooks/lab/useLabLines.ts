@@ -19,7 +19,11 @@ import {
 } from '@/lib/lab-helpers';
 import { appendLinesStudySessionEntry, createLinesStudySessionLog } from '@/lib/lines-study-session-log.ts';
 import { buildLinesStudyTree } from '@/lib/lines-study-tree';
-import { type OpeningCheckpointPayload, recordOpeningCheckpointScore } from '@/lib/opening-checkpoint';
+import {
+  maxFirstDeviationPly,
+  type OpeningCheckpointPayload,
+  recordOpeningCheckpointScore,
+} from '@/lib/opening-checkpoint';
 import {
   alignOpeningTreeWithBoardPosition,
   applyOpeningTreeNodeAttempt,
@@ -612,6 +616,32 @@ export function useLabLines(
       );
 
       let firstError: unknown;
+      for (const tree of nextTrees) {
+        if (!isCurrent()) return;
+        const histories = checkpoints.historiesByRoot[tree.rootUci.join(' ')];
+        if (!histories) continue;
+        const maximum: Partial<Record<OpeningSide, number | null>> = {};
+        for (const side of ['white', 'black'] as const) {
+          if (!histories[side]?.length) continue;
+          try {
+            maximum[side] = await maxFirstDeviationPly(
+              histories[side]!,
+              side,
+              async (fen, moves) =>
+                (await fetchCachedPositionAnalysis(getTimelinePositionCacheKey(null, moves), fen, moves, null))
+                  .bestMove,
+              isCurrent,
+            );
+          } catch (error) {
+            firstError ??= error;
+          }
+        }
+        if (!isCurrent()) return;
+        setOpeningTrees((current) =>
+          current.map((row) => (row.id === tree.id ? { ...row, maxFirstDeviationBySide: maximum } : row)),
+        );
+      }
+
       for (let start = 0; start < missingPositions.length && isCurrent(); start += CHECKPOINT_BATCH_SIZE) {
         const batch = missingPositions.slice(start, start + CHECKPOINT_BATCH_SIZE);
         const results = await Promise.allSettled(
@@ -660,7 +690,7 @@ export function useLabLines(
       if (isCurrent()) {
         const message = error instanceof Error ? error.message : String(error);
         if (loadingCheckpoints) {
-          setCheckpointError(`Unable to complete move-10 evaluations. ${message}`);
+          setCheckpointError(`Unable to complete opening evaluations. ${message}`);
         } else {
           setOpeningTreeActionError(message);
         }
