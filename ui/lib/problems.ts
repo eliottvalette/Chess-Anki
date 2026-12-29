@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 
 export const PROBLEM_DIFFICULTIES = ['easiest', 'easier', 'normal', 'harder', 'hardest'] as const;
 export type ProblemDifficulty = (typeof PROBLEM_DIFFICULTIES)[number];
@@ -24,6 +24,7 @@ export const PROBLEM_THEMES = [
 export type Problem = {
   id: string;
   fen: string;
+  lastMove: string;
   solution: string[];
   rating: number;
   themes: string[];
@@ -110,6 +111,14 @@ export function parseProblem(value: unknown): Problem {
     throw new Error(`Puzzle ${puzzle.id} has an invalid starting position.`);
   }
   if (position.isGameOver()) throw new Error(`Puzzle ${puzzle.id} starts in a finished position.`);
+  const lastMove = puzzle.lastMove;
+  if (!isUciMove(lastMove) || lastMove.slice(0, 2) === lastMove.slice(2, 4)) {
+    throw new Error(`Puzzle ${puzzle.id} has an invalid last opponent move.`);
+  }
+  const lastMovePiece = position.get(lastMove.slice(2, 4) as Square);
+  if (!lastMovePiece || lastMovePiece.color === position.turn()) {
+    throw new Error(`Puzzle ${puzzle.id} has an invalid last opponent move.`);
+  }
   for (const uci of puzzle.solution as string[]) {
     try {
       position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -121,6 +130,7 @@ export function parseProblem(value: unknown): Problem {
   return {
     id: puzzle.id,
     fen: puzzle.fen,
+    lastMove,
     rating: Number(puzzle.rating),
     solution: [...(puzzle.solution as string[])],
     themes: [...(puzzle.themes as string[])],
@@ -130,6 +140,19 @@ export function parseProblem(value: unknown): Problem {
 
 export function isUciMove(value: unknown): value is string {
   return typeof value === 'string' && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(value);
+}
+
+export function getProblemBoardMove(problem: Problem, solutionIndex: number, solutionShown: boolean): string {
+  if (!Number.isInteger(solutionIndex) || solutionIndex < 0 || solutionIndex > problem.solution.length) {
+    throw new Error('Problem board position has an invalid solution index.');
+  }
+  const move = solutionShown
+    ? problem.solution.at(-1)
+    : solutionIndex === 0
+      ? problem.lastMove
+      : problem.solution[solutionIndex - 1];
+  if (!move) throw new Error('Problem board position has no move to highlight.');
+  return move;
 }
 
 export function assessProblemMove(game: Chess, expectedUci: string, from: string, to: string, promotion?: string) {

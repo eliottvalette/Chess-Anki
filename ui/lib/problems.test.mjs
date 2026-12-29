@@ -5,6 +5,7 @@ import { Chess } from 'chess.js';
 import {
   assessProblemMove,
   createProblemStats,
+  getProblemBoardMove,
   getProblemDifficulty,
   parseProblem,
   readProblemStats,
@@ -18,6 +19,7 @@ const validPayload = {
     id: 'BTkoS',
     rating: 1716,
     fen: '1r4q1/pb4k1/1p1p2p1/2pP2P1/2Pb1P2/1P5Q/P5K1/7R w - - 1 1',
+    lastMove: 'f6d4',
     solution: ['h3d7', 'g8f7', 'h1h7', 'g7h7', 'd7f7'],
     themes: ['deflection', 'clearance', 'endgame'],
   },
@@ -26,6 +28,7 @@ const validPayload = {
 test('parseProblem checks every move in the multi-step solution', () => {
   const parsed = parseProblem(validPayload);
   assert.equal(parsed.solution.length, 5);
+  assert.equal(parsed.lastMove, 'f6d4');
   assert.equal(parsed.sourceUrl, 'https://lichess.org/training/BTkoS');
   assert.throws(
     () => parseProblem({ ...validPayload, puzzle: { ...validPayload.puzzle, solution: ['h3d7', 'a1a8'] } }),
@@ -39,6 +42,27 @@ test('parseProblem checks every move in the multi-step solution', () => {
     () => parseProblem({ ...validPayload, puzzle: { ...validPayload.puzzle, themes: 'fork' } }),
     /invalid themes/,
   );
+  assert.throws(
+    () => parseProblem({ ...validPayload, puzzle: { ...validPayload.puzzle, lastMove: undefined } }),
+    /invalid last opponent move/,
+  );
+  assert.throws(
+    () => parseProblem({ ...validPayload, puzzle: { ...validPayload.puzzle, lastMove: 'a1a1' } }),
+    /invalid last opponent move/,
+  );
+  assert.throws(
+    () => parseProblem({ ...validPayload, puzzle: { ...validPayload.puzzle, lastMove: 'a6h3' } }),
+    /invalid last opponent move/,
+  );
+});
+
+test('board highlights the setup move, then each played move and the revealed final move', () => {
+  const problem = parseProblem(validPayload);
+  assert.equal(getProblemBoardMove(problem, 0, false), 'f6d4');
+  assert.equal(getProblemBoardMove(problem, 1, false), 'h3d7');
+  assert.equal(getProblemBoardMove(problem, 2, false), 'g8f7');
+  assert.equal(getProblemBoardMove(problem, 2, true), 'd7f7');
+  assert.throws(() => getProblemBoardMove(problem, 6, false), /invalid solution index/);
 });
 
 test('parseProblem accepts a promotion and rejects a missing promotion choice', () => {
@@ -47,6 +71,7 @@ test('parseProblem accepts a promotion and rejects a missing promotion choice', 
       id: 'Q4q5Z',
       rating: 1200,
       fen: '7k/P7/8/8/8/8/8/7K w - - 0 1',
+      lastMove: 'g8h8',
       solution: ['a7a8q'],
       themes: ['promotion'],
     },

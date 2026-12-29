@@ -6,14 +6,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BoardPlayerBar } from '@/components/lab/board/BoardPlayerBar';
 import { FlipIcon } from '@/components/lab/lab-icons';
 import { PanelActionButton } from '@/components/lab/sidebar/PanelControls';
-import { getLegalMoveSquareStyles } from '@/lib/board-move-highlights';
+import { DEFAULT_LAST_MOVE_STYLE, getLegalMoveSquareStyles } from '@/lib/board-move-highlights';
 import type { BoardPlayerSummary } from '@/lib/lab-helpers';
+import { getProblemBoardMove } from '@/lib/problems';
 import { useProblems } from './ProblemsContext';
 
 const Chessboard = dynamic(() => import('@/components/chessboard-client'), { ssr: false });
 
 export function ProblemsBoard() {
-  const { problem, fen, status, elapsedMs, tryMove } = useProblems();
+  const { problem, fen, status, elapsedMs, solutionIndex, solutionShown, tryMove } = useProblems();
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
@@ -48,6 +49,15 @@ export function ProblemsBoard() {
     () => (status === 'playing' && selectedSquare ? getLegalMoveSquareStyles(game, selectedSquare as Square) : {}),
     [game, selectedSquare, status],
   );
+  const squareStyles = useMemo(() => {
+    if (!problem) return legalMoveStyles;
+    const lastMove = getProblemBoardMove(problem, solutionIndex, solutionShown);
+    return {
+      [lastMove.slice(0, 2)]: DEFAULT_LAST_MOVE_STYLE,
+      [lastMove.slice(2, 4)]: DEFAULT_LAST_MOVE_STYLE,
+      ...legalMoveStyles,
+    };
+  }, [legalMoveStyles, problem, solutionIndex, solutionShown]);
   const solverColor = problem && new Chess(problem.fen).turn() === 'b' ? 'black' : 'white';
   const topColor = orientation === 'white' ? 'black' : 'white';
   const player = useCallback(
@@ -106,13 +116,13 @@ export function ProblemsBoard() {
       onPieceDrop: ({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }) =>
         targetSquare ? submitMove(sourceSquare, targetSquare) : false,
       onSquareClick,
-      squareStyles: legalMoveStyles,
+      squareStyles,
       lightSquareStyle: { backgroundColor: '#B8C8AA' },
       darkSquareStyle: { backgroundColor: '#173126' },
       animationDurationInMs: 180,
       showNotation: true,
     }),
-    [boardWidth, fen, legalMoveStyles, onSquareClick, orientation, submitMove],
+    [boardWidth, fen, onSquareClick, orientation, squareStyles, submitMove],
   );
 
   return (

@@ -1,6 +1,11 @@
 import type { Chess, Square } from 'chess.js';
 import type { CSSProperties } from 'react';
 
+export const DEFAULT_LAST_MOVE_STYLE = {
+  backgroundColor: 'rgba(214, 182, 109, 0.20)',
+  boxShadow: 'inset 0 0 0 2px rgba(214, 182, 109, 0.45)',
+} satisfies CSSProperties;
+
 export function getLegalMoveSquareStyles(game: Chess, square: Square): Record<string, CSSProperties> {
   const styles: Record<string, CSSProperties> = {
     [square]: {

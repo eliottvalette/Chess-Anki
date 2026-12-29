@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import type { WorkspaceMode } from '@/components/chess-lab-panels';
+import { DEFAULT_LAST_MOVE_STYLE } from '@/lib/board-move-highlights';
 import { getAnalysisBoardSize } from '@/lib/board-size';
 import { releaseBrowserEnginePool } from '@/lib/browser-analysis-engine';
 import {
@@ -84,21 +85,17 @@ import {
 const TIMELINE_CACHE_PROGRESS = 4;
 const TIMELINE_ENGINE_PROGRESS_OFFSET = 8;
 const TIMELINE_ENGINE_PROGRESS_WEIGHT = 0.84;
-const LAST_MOVE_STYLE = {
-  backgroundColor: 'rgba(214, 182, 109, 0.20)',
-  boxShadow: 'inset 0 0 0 2px rgba(214, 182, 109, 0.45)',
-} satisfies CSSProperties;
 const RECENT_GAMES_PRELOAD_SCAN_MS = 3_000;
 
 function getReviewMoveStyle(category: ReviewCategory | null | undefined): CSSProperties {
   if (!category) {
-    return LAST_MOVE_STYLE;
+    return DEFAULT_LAST_MOVE_STYLE;
   }
 
   const color = reviewCategoryMeta[category]?.color;
 
   if (!color) {
-    return LAST_MOVE_STYLE;
+    return DEFAULT_LAST_MOVE_STYLE;
   }
 
   return {
