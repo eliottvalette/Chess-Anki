@@ -63,7 +63,7 @@ function extractSanMoves(pgn) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const env = loadLocalEnv();
-  const username = (options.username || env.CHESSCOM_USERNAME || env.CHESSCOM_DECK_USERNAME || '').trim().toLowerCase();
+  const username = (options.username || env.CHESSCOM_USERNAME || '').trim().toLowerCase();
 
   if (!username) {
     throw new Error(
@@ -81,12 +81,12 @@ async function main() {
   });
 
   const { data: profiles, error: profileError } = await supabase
-    .from('training_profiles')
+    .from('opening_profiles')
     .select('id,username')
     .limit(1);
   if (profileError) throw new Error(profileError.message);
   const profile = profiles?.[0];
-  if (!profile) throw new Error('No training profile found.');
+  if (!profile) throw new Error('No opening profile found.');
 
   logProgress(`starting build for username=${username} count=${options.count} time_class=${options.timeClass}`);
 
@@ -118,7 +118,6 @@ async function main() {
   await buildAndUpsertOpeningTrees({
     supabase,
     openingLines,
-    cards: [], // No cards, strictly game lines
     ownerProfileId: profile.id,
     analyzeBaseUrl,
     lichessApiToken,

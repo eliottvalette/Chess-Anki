@@ -66,4 +66,4 @@ export type TrainingProfile = {
   hasPassword?: boolean;
 };
 
-export type WorkspaceMode = 'review' | 'problems' | 'train' | 'lines';
+export type WorkspaceMode = 'review' | 'problems' | 'lines';

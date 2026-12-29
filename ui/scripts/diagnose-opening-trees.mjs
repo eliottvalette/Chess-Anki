@@ -12,7 +12,7 @@ const supabase = createClient(requireEnv(env, 'NEXT_PUBLIC_SUPABASE_URL'), requi
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-const { data: profiles } = await supabase.from('training_profiles').select('id,username').limit(1);
+const { data: profiles } = await supabase.from('opening_profiles').select('id,username').limit(1);
 const profile = profiles?.[0];
 
 if (!profile) {

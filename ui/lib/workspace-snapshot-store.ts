@@ -1,4 +1,4 @@
-export type RestorableWorkspaceMode = 'review' | 'problems' | 'train' | 'lines';
+export type RestorableWorkspaceMode = 'review' | 'problems' | 'lines';
 
 export class WorkspaceSnapshotStore<Snapshot> {
   private readonly snapshots = new Map<RestorableWorkspaceMode, Snapshot>();

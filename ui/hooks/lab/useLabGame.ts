@@ -11,7 +11,6 @@ import {
   toStoredMove,
 } from '@/lib/chess-analysis-client';
 import { type ChessSoundKey, getMoveSoundSequence, getPrimaryMoveSound } from '@/lib/chess-sounds';
-import { applyDeckAttempt } from '@/lib/deck-progress';
 import { DRILL_OPPONENT_DELAY_MS, isLinesBoardPlayAllowed } from '@/lib/lab-helpers';
 import {
   planReviewHistoryBack,
@@ -19,12 +18,6 @@ import {
   resolveReviewGameAtHistoryIndex,
 } from '@/lib/lab-review-navigation';
 import { appendLinesStudySessionEntry } from '@/lib/lines-study-session-log.ts';
-import {
-  buildPendingDeckFeedback,
-  type DeckCard,
-  type DeckFeedback,
-  finalizeDeckFeedback,
-} from '@/lib/opening-training';
 import {
   applyOpeningAttemptScore,
   buildDrillPath,
@@ -53,9 +46,7 @@ export function useLabGame(
     linesGameTimeoutRef: React.MutableRefObject<number | null>;
     playSoundSequence: (keys: ChessSoundKey[]) => void;
     playSound: (key: ChessSoundKey) => void;
-    saveTrainingAttempt: (card: DeckCard, feedback: DeckFeedback) => Promise<void>;
     timelineRefineRequestIdRef: React.MutableRefObject<number>;
-    deckCardPromptStartedAtRef: React.MutableRefObject<number | null>;
     modeRef: React.MutableRefObject<WorkspaceMode>;
     drillPathRef: React.MutableRefObject<DrillPathStep[]>;
     drillPathIndexRef: React.MutableRefObject<number>;
@@ -76,14 +67,12 @@ export function useLabGame(
     variationBaseIndex,
     variationMoves,
     variationIndex,
-    activeDeckCard,
     deckFeedback,
     deckPlaybackBusy,
     openingDrillActive,
     openingDrillExpected,
     activeOpeningNodeId,
     activeOpeningTree,
-    trainAllSession,
     linesStudyMode,
     linesLearnBranchComplete,
     learnMaxPly,
@@ -118,9 +107,7 @@ export function useLabGame(
     linesGameTimeoutRef,
     playSoundSequence,
     playSound,
-    saveTrainingAttempt,
     timelineRefineRequestIdRef,
-    deckCardPromptStartedAtRef,
     modeRef,
     drillPathRef,
     drillPathIndexRef,
@@ -393,7 +380,7 @@ export function useLabGame(
         return;
       }
 
-      if (hasLoadedGame && !activeDeckCard) {
+      if (hasLoadedGame) {
         const baseIndex = variationBaseIndex ?? historyIndex;
         const nextVariationMoves = [...variationMoves.slice(0, variationIndex), move];
 
@@ -430,9 +417,6 @@ export function useLabGame(
       setTimelineError('');
       setSelectedSquare(null);
       setSquareStyles({});
-      if (activeDeckCard && deckFeedback != null && !deckFeedback.pending) {
-        setDeckFeedbackArrowsVisible(false);
-      }
       playSoundSequence(
         getMoveSoundSequence({
           move,
@@ -442,39 +426,14 @@ export function useLabGame(
           isGameOver: nextGame.isGameOver(),
         }),
       );
-
-      if (activeDeckCard && deckFeedback == null) {
-        const nextFeedback = buildPendingDeckFeedback(activeDeckCard, move.uci, move.san);
-        const gradedFeedback = finalizeDeckFeedback(activeDeckCard, nextFeedback);
-        setDeckFeedback(gradedFeedback);
-        setDeckFeedbackArrowsVisible(!gradedFeedback.correct);
-        setShowArrow(true);
-        if (!trainAllSession) {
-          const promptStartedAt = deckCardPromptStartedAtRef.current;
-          const responseMs = promptStartedAt == null ? null : Date.now() - promptStartedAt;
-          const attemptQuality = {
-            responseMs,
-            exact: gradedFeedback.exact,
-            evalLossCp: gradedFeedback.evalLossCp ?? null,
-          };
-          const seenAt = new Date().toISOString();
-          // Assuming setDeckProgress takes a callback in the actual LabState, but here we just leave it for now.
-          state.setDeckProgress((progress) =>
-            applyDeckAttempt(progress, activeDeckCard.id, gradedFeedback.correct, seenAt, attemptQuality),
-          );
-        }
-        void saveTrainingAttempt(activeDeckCard, gradedFeedback);
-      }
     },
     [
-      activeDeckCard,
       activeOpeningNodeId,
       linesOpeningTree,
       advanceDrillToStepRef,
       advanceReviewCardRef,
       clearVariation,
       currentFen,
-      deckCardPromptStartedAtRef,
       deckFeedback,
       drillPathIndexRef,
       drillPathRef,
@@ -487,7 +446,6 @@ export function useLabGame(
       openingDrillActive,
       openingDrillExpected,
       playSoundSequence,
-      saveTrainingAttempt,
       scheduleLinesOpponentAction,
       setActiveOpeningNodeId,
       setDeckFeedback,
@@ -510,7 +468,6 @@ export function useLabGame(
       setVariationIndex,
       state,
       timelineRefineRequestIdRef,
-      trainAllSession,
       updateLinesNodeProgressRef,
       variationBaseIndex,
       variationIndex,
@@ -618,7 +575,7 @@ export function useLabGame(
         return;
       }
 
-      const isReviewNavigation = modeRef.current === 'review' && !activeDeckCard && !openingDrillActive;
+      const isReviewNavigation = modeRef.current === 'review' && !openingDrillActive;
 
       if (isReviewNavigation) {
         const boundedIndex = Math.max(0, Math.min(index, moveHistory.length));
@@ -705,7 +662,6 @@ export function useLabGame(
       }
     },
     [
-      activeDeckCard,
       activeTrainSide,
       clearSelection,
       clearVariation,
@@ -885,7 +841,7 @@ export function useLabGame(
   ]);
 
   const undoMove = useCallback(() => {
-    if (modeRef.current === 'review' && !activeDeckCard && !openingDrillActive) {
+    if (modeRef.current === 'review' && !openingDrillActive) {
       stepReviewHistoryBack();
       return;
     }
@@ -895,7 +851,7 @@ export function useLabGame(
     }
 
     jumpToIndex(historyIndex - 1);
-  }, [activeDeckCard, historyIndex, jumpToIndex, modeRef, openingDrillActive, stepReviewHistoryBack]);
+  }, [historyIndex, jumpToIndex, modeRef, openingDrillActive, stepReviewHistoryBack]);
 
   return {
     clearSelection,

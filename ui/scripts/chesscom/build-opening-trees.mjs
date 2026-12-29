@@ -1,5 +1,3 @@
-import { fileURLToPath } from 'node:url';
-import { createClient } from '@supabase/supabase-js';
 import { Chess } from 'chess.js';
 import { buildLichessExplorerHeaders } from '../../lib/lichess-explorer.ts';
 import {
@@ -13,7 +11,6 @@ import {
   forestToUpsertRows,
   listNodesNeedingEnrichment,
 } from '../../lib/opening-tree-import.ts';
-import { loadLocalEnv, requireAdminKey, requireEnv } from '../supabase/env.mjs';
 
 const DEFAULT_OPENING_ROOT_PLY = 4;
 const DEFAULT_OPENING_TARGET_DEPTH = 22;
@@ -459,7 +456,6 @@ async function upsertForestDraft(supabase, profileId, forest) {
 export async function buildAndUpsertOpeningTrees({
   supabase,
   openingLines,
-  cards,
   ownerProfileId,
   analyzeBaseUrl,
   lichessApiToken,
@@ -475,21 +471,7 @@ export async function buildAndUpsertOpeningTrees({
     outcome: line.outcome ?? 'unknown',
   }));
 
-  const cardInputs = cards.map((card) => {
-    const moves = [...(card.setup_moves ?? [])];
-    if (card.answer_san) moves.push(card.answer_san);
-    return {
-      id: card.id,
-      name: card.line_name ?? 'Opening',
-      trainSide: card.side === 'black' ? 'black' : 'white',
-      moves,
-      source: 'card',
-      count: 1,
-      scoreSwingCp: card.score_swing_cp ?? null,
-    };
-  });
-
-  const inputs = [...lineInputs, ...cardInputs].filter((input) => input.moves.length > 0);
+  const inputs = lineInputs.filter((input) => input.moves.length > 0);
   const whiteInputs = inputs.filter((input) => input.trainSide === 'white').length;
   const blackInputs = inputs.filter((input) => input.trainSide === 'black').length;
   logProgress(`inputs: ${inputs.length} total · white ${whiteInputs} · black ${blackInputs}`);
@@ -533,66 +515,4 @@ export async function buildAndUpsertOpeningTrees({
   await upsertForestDraft(supabase, ownerProfileId, forest);
   logProgress(`done: upserted ${forest.catalogs.length} catalog entries across ${forest.graphs.length} graphs`);
   return forest.catalogs.length;
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((error) => {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
-  });
-}
-
-async function main() {
-  const env = loadLocalEnv();
-  const supabaseUrl = requireEnv(env, 'NEXT_PUBLIC_SUPABASE_URL');
-  const adminKey = requireAdminKey(env);
-  const analyzeBaseUrl = env.ANALYZE_BASE_URL?.trim() || 'http://localhost:3000';
-  const lichessApiToken = requireEnv(env, 'LICHESS_API_TOKEN');
-
-  const supabase = createClient(supabaseUrl, adminKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  const { data: profiles, error: profileError } = await supabase
-    .from('training_profiles')
-    .select('id,username')
-    .limit(1);
-  if (profileError) throw new Error(profileError.message);
-  const profile = profiles?.[0];
-  if (!profile) throw new Error('No training profile found.');
-
-  const { data: decks, error: deckError } = await supabase
-    .from('decks')
-    .select('id')
-    .eq('is_active', true)
-    .eq('owner_profile_id', profile.id);
-  if (deckError) throw new Error(deckError.message);
-  const deckIds = (decks ?? []).map((deck) => deck.id);
-
-  if (deckIds.length === 0) {
-    console.error('[build-opening-trees] No active deck found. Run chesscom:build:deck first.');
-    process.exit(1);
-  }
-
-  const [{ data: lines, error: linesError }, { data: cards, error: cardsError }] = await Promise.all([
-    supabase.from('opening_lines').select('id,name,side,moves,outcome').in('deck_id', deckIds),
-    supabase
-      .from('deck_cards')
-      .select('id,line_name,side,answer_san,setup_moves,score_swing_cp')
-      .in('deck_id', deckIds)
-      .eq('source_type', 'recent_game'),
-  ]);
-
-  if (linesError) throw new Error(linesError.message);
-  if (cardsError) throw new Error(cardsError.message);
-
-  await buildAndUpsertOpeningTrees({
-    supabase,
-    openingLines: lines ?? [],
-    cards: cards ?? [],
-    ownerProfileId: profile.id,
-    analyzeBaseUrl,
-    lichessApiToken,
-    logProgress: (message) => console.error(`[build-opening-trees ${new Date().toISOString()}] ${message}`),
-  });
 }

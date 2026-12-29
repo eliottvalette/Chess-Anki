@@ -1,7 +1,7 @@
 import type { StoredMove } from './chess-analysis-client.ts';
+import type { LinesFeedback as DeckFeedback } from './lines-feedback.ts';
 import type { LinesStudySessionLog } from './lines-study-session-log.ts';
 import { formatLinesStudySessionLog } from './lines-study-session-log.ts';
-import type { DeckFeedback } from './opening-training.ts';
 import type {
   DrillPathStep,
   ForkCoverageMap,

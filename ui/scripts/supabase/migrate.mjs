@@ -17,6 +17,7 @@ drop table if exists public.repertoire_line_cards cascade;
 drop table if exists public.repertoire_variations cascade;
 drop table if exists public.repertoire_lines cascade;
 drop table if exists public.training_profiles cascade;
+drop table if exists public.opening_profiles cascade;
 drop table if exists public.user_card_attempts cascade;
 drop table if exists public.user_card_progress cascade;
 drop table if exists public.deck_cards cascade;
@@ -27,7 +28,7 @@ drop table if exists public.decks cascade;
 export async function main() {
   if (!process.argv.includes('--confirm-destructive')) {
     throw new Error(
-      'supabase:migrate drops ALL deck/training tables and deletes every deck, card, and training profile. Re-run with: npm run supabase:migrate -- --confirm-destructive',
+      'supabase:migrate resets all Supabase app tables and deletes opening profiles and progress. Re-run with: npm run supabase:migrate -- --confirm-destructive',
     );
   }
 
@@ -43,7 +44,7 @@ export async function main() {
     await client.end();
   }
 
-  console.log(`canonical deck schema recreated from: ${migrations.map((migration) => migration.path).join(', ')}`);
+  console.log(`canonical app schema recreated from: ${migrations.map((migration) => migration.path).join(', ')}`);
 }
 
 export function buildCanonicalResetSql(schemaSql) {

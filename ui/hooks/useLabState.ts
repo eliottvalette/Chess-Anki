@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AnalysisResult } from '@/lib/analysis-types';
 import type { GameMetadata, ReviewSide, StoredMove } from '@/lib/chess-analysis-client';
 import type { ChessComRecentGameSummary, ChessComRecentGameTimeClass } from '@/lib/chesscom';
-import type { DeckProgressMap } from '@/lib/deck-progress';
-import type { DeckCard, DeckFeedback, OpeningSeedLine } from '@/lib/opening-training';
+import type { LinesFeedback as DeckFeedback } from '@/lib/lines-feedback';
 import type {
   DrillPathStep,
   LearnBranchCompletion,
@@ -13,8 +12,7 @@ import type {
   OpeningTreeDetail,
   OpeningTreeSummary,
 } from '@/lib/opening-tree';
-import type { TrainingDeckSummary, TrainSessionStats, WorkspaceMode } from '../components/chess-lab-panels';
-import type { TrainingProfile } from '../lib/analysis-types';
+import type { WorkspaceMode } from '../components/chess-lab-panels';
 import type { LinesStudySessionLog } from '../lib/lines-study-session-log.ts';
 
 function readStoredLinesFilter(storageKey: string, fallback: number) {
@@ -67,23 +65,8 @@ export function useLabState() {
   const [serverError, setServerError] = useState('');
   const [timelineError, setTimelineError] = useState('');
   const [boardWidth, setBoardWidth] = useState(640);
-  const [deckIndex, setDeckIndex] = useState(0);
-  const [trainAllSession, setTrainAllSession] = useState(false);
-  const [trainAllQueue, setTrainAllQueue] = useState<DeckCard[]>([]);
-  const [trainSessionIndex, setTrainSessionIndex] = useState(0);
-  const [trainSessionStats, setTrainSessionStats] = useState<TrainSessionStats>({ completed: 0, hits: 0, misses: 0 });
-  const [activeDeckCard, setActiveDeckCard] = useState<DeckCard | null>(null);
   const [deckFeedback, setDeckFeedback] = useState<DeckFeedback | null>(null);
   const [deckFeedbackArrowsVisible, setDeckFeedbackArrowsVisible] = useState(false);
-  const [openingLines, setOpeningLines] = useState<OpeningSeedLine[]>([]);
-  const [deckCards, setDeckCards] = useState<DeckCard[]>([]);
-  const [deckSummaries, setDeckSummaries] = useState<TrainingDeckSummary[]>([]);
-  const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
-  const [deckLibraryLoading, setDeckLibraryLoading] = useState(false);
-  const [deckCardsLoading, setDeckCardsLoading] = useState(false);
-  const [deckLoadError, setDeckLoadError] = useState('');
-  const [deckActionLoading, setDeckActionLoading] = useState(false);
-  const [deckActionError, setDeckActionError] = useState('');
   const [openingTrees, setOpeningTrees] = useState<OpeningTreeSummary[]>([]);
   const [minForcedPlies, setMinForcedPlies] = useState(() => readStoredLinesFilter('chess-lab-min-plies', 4));
   const [learnMaxPly, setLearnMaxPly] = useState(() => readStoredLinesFilter('chess-lab-learn-max-ply', 0));
@@ -119,9 +102,6 @@ export function useLabState() {
   const [activeTrainSide, setActiveTrainSide] = useState<'white' | 'black'>('white');
   const drillPathRef = useRef<DrillPathStep[]>([]);
   const drillPathIndexRef = useRef(0);
-  const [newDeckTitle, setNewDeckTitle] = useState('');
-  const [reviewDeckSaveStatus, setReviewDeckSaveStatus] = useState('');
-  const [deckProgress, setDeckProgress] = useState<DeckProgressMap>({});
   const [chesscomUsername, setChesscomUsername] = useState('');
   const [linesUsername, setLinesUsername] = useState('');
   const [recentGameTimeClass, setRecentGameTimeClass] = useState<ChessComRecentGameTimeClass>('blitz');
@@ -132,17 +112,7 @@ export function useLabState() {
   const [recentChessGamesNextCursor, setRecentChessGamesNextCursor] = useState<string | null>(null);
   const [recentChessGamesError, setRecentChessGamesError] = useState('');
   const [recentPreloadTick, setRecentPreloadTick] = useState(0);
-  const [trainingProfile, setTrainingProfile] = useState<TrainingProfile | null>(null);
-  const [trainingProfileBootstrapping, setTrainingProfileBootstrapping] = useState(true);
-  const [trainingProfileSubmitting, setTrainingProfileSubmitting] = useState(false);
-  const [trainingProfileError, setTrainingProfileError] = useState('');
-  const [trainingUsername, setTrainingUsername] = useState('');
-  const [trainingPassword, setTrainingPassword] = useState('');
-  const trainingCredentialsHydratedRef = useRef(false);
-  const [focusTrainCreateDeck, setFocusTrainCreateDeck] = useState(false);
-  const saveReplayFromStart = true;
   const [deckPlaybackBusy, setDeckPlaybackBusy] = useState(false);
-  const [trainAnalysisTick, setTrainAnalysisTick] = useState(0);
 
   const boardStageRef = useRef<HTMLDivElement | null>(null);
   const evalRailRef = useRef<HTMLDivElement | null>(null);
@@ -213,40 +183,10 @@ export function useLabState() {
     setTimelineError,
     boardWidth,
     setBoardWidth,
-    deckIndex,
-    setDeckIndex,
-    trainAllSession,
-    setTrainAllSession,
-    trainAllQueue,
-    setTrainAllQueue,
-    trainSessionIndex,
-    setTrainSessionIndex,
-    trainSessionStats,
-    setTrainSessionStats,
-    activeDeckCard,
-    setActiveDeckCard,
     deckFeedback,
     setDeckFeedback,
     deckFeedbackArrowsVisible,
     setDeckFeedbackArrowsVisible,
-    openingLines,
-    setOpeningLines,
-    deckCards,
-    setDeckCards,
-    deckSummaries,
-    setDeckSummaries,
-    selectedDeckId,
-    setSelectedDeckId,
-    deckLibraryLoading,
-    setDeckLibraryLoading,
-    deckCardsLoading,
-    setDeckCardsLoading,
-    deckLoadError,
-    setDeckLoadError,
-    deckActionLoading,
-    setDeckActionLoading,
-    deckActionError,
-    setDeckActionError,
     openingTrees,
     setOpeningTrees,
     minForcedPlies,
@@ -297,12 +237,6 @@ export function useLabState() {
     drillPathIndexRef,
     activeTrainSide,
     setActiveTrainSide,
-    newDeckTitle,
-    setNewDeckTitle,
-    reviewDeckSaveStatus,
-    setReviewDeckSaveStatus,
-    deckProgress,
-    setDeckProgress,
     chesscomUsername,
     setChesscomUsername,
     linesUsername,
@@ -323,26 +257,8 @@ export function useLabState() {
     setRecentChessGamesError,
     recentPreloadTick,
     setRecentPreloadTick,
-    trainingProfile,
-    setTrainingProfile,
-    trainingProfileBootstrapping,
-    setTrainingProfileBootstrapping,
-    trainingProfileSubmitting,
-    setTrainingProfileSubmitting,
-    trainingProfileError,
-    setTrainingProfileError,
-    trainingUsername,
-    setTrainingUsername,
-    trainingPassword,
-    setTrainingPassword,
-    trainingCredentialsHydratedRef,
-    focusTrainCreateDeck,
-    setFocusTrainCreateDeck,
-    saveReplayFromStart,
     deckPlaybackBusy,
     setDeckPlaybackBusy,
-    trainAnalysisTick,
-    setTrainAnalysisTick,
     boardStageRef,
     evalRailRef,
     positionRequestIdRef,

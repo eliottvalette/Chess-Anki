@@ -3,7 +3,7 @@ import { Chess } from 'chess.js';
 import type { StoredMove } from '@/lib/chess-analysis-client';
 import { buildLichessExplorerHeaders } from '@/lib/lichess-explorer';
 import openingBookKeys from '@/lib/opening-book-keys.json';
-import { OPENING_REPERTOIRE } from '@/lib/opening-training';
+import { OPENING_REPERTOIRE } from '@/lib/opening-repertoire';
 
 const OPENING_EXPLORER_URL = 'https://explorer.lichess.org/masters';
 const MIN_MASTER_GAMES_FOR_BOOK = 3;

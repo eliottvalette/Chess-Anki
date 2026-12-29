@@ -62,7 +62,6 @@ export function LabSidebar() {
                 lab.labState.setTimelineLoading(false);
                 lab.labState.setServerError('');
                 lab.labState.setTimelineError('');
-                lab.labState.setActiveDeckCard(null);
                 lab.labState.setDeckFeedback(null);
                 lab.labState.setDeckFeedbackArrowsVisible(false);
                 lab.clearSelection();
@@ -128,7 +127,6 @@ export function LabSidebar() {
               learnBranchComplete={lab.labState.linesLearnBranchComplete}
               linesStudyMode={lab.labState.linesStudyMode}
               loading={lab.labState.openingTreesLoading}
-              onImportRecent={() => void lab.importRecentOpeningTrees()}
               onNextLearnBranch={() => lab.startNextLearnBranch()}
               onOpenInReview={() => lab.openLinesPositionInReview()}
               onQuitSession={() => lab.quitLinesSession()}

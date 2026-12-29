@@ -105,14 +105,7 @@ import {
   toChartScore,
 } from '@/lib/chess-analysis-client';
 import type { ChessComRecentGameSummary, ChessComRecentGameTimeClass } from '@/lib/chesscom';
-import {
-  type DeckProgressEntry,
-  type DeckProgressSummary,
-  getDeckCardOpeningGroup,
-  getEffectiveMasteryScore,
-  getMasteryGrade,
-  type MasteryGrade,
-} from '@/lib/deck-progress';
+import type { LinesFeedback as DeckFeedback } from '@/lib/lines-feedback';
 import { formatLinesLoadingStatus, type LinesLoadingKind } from '@/lib/lines-loading';
 import {
   countLearnLines,
@@ -127,49 +120,7 @@ import {
   resolveOpeningTreeOutcomeSummary,
 } from '@/lib/opening-tree';
 
-export type TrainSessionStats = {
-  completed: number;
-  hits: number;
-  misses: number;
-};
-
-import type { DeckCard, DeckFeedback } from '@/lib/opening-training';
-
-const masteryGradeClassByGrade = {
-  F: 'bg-[#d94b62] text-[#fff7f8]',
-  E: 'bg-[#d94b62] text-[#fff7f8]',
-  D: 'bg-[#d98a35] text-[#fff7ec]',
-  C: 'bg-[#d98a35] text-[#fff7ec]',
-  B: 'bg-[#7FBF75] text-[#F1F5EA]',
-  A: 'bg-[#A8D8A0] text-[#050B08]',
-  S: 'bg-[#A8D8A0] text-[#050B08]',
-} as const satisfies Record<string, string>;
-
-const masteryDistributionClassByGrade = {
-  F: 'bg-[rgba(217,75,98,0.62)]',
-  E: 'bg-[rgba(217,75,98,0.48)]',
-  D: 'bg-[rgba(217,138,53,0.58)]',
-  C: 'bg-[rgba(217,138,53,0.44)]',
-  B: 'bg-[rgba(78,147,216,0.56)]',
-  A: 'bg-[rgba(53,169,121,0.58)]',
-  S: 'bg-[rgba(53,169,121,0.72)]',
-} as const satisfies Record<string, string>;
-
-export type WorkspaceMode = 'review' | 'problems' | 'train' | 'lines';
-
-export type TrainingDeckSummary = {
-  id: string;
-  name: string;
-  description: string;
-  ownerProfileId: string | null;
-  cardCount: number;
-  newCount: number;
-  learningCount: number;
-  dueCount: number;
-  ignoredCount: number;
-  isOwned: boolean;
-  canManage: boolean;
-};
+export type WorkspaceMode = 'review' | 'problems' | 'lines';
 
 export function getModeLabel(mode: WorkspaceMode) {
   switch (mode) {
@@ -177,8 +128,6 @@ export function getModeLabel(mode: WorkspaceMode) {
       return 'Review';
     case 'problems':
       return 'Problems';
-    case 'train':
-      return 'Train';
     case 'lines':
       return 'Lines';
   }
@@ -265,7 +214,6 @@ export const LinesPanel = memo(function LinesPanel({
   linesStudyMode,
   loading,
   onChangeTrainSide,
-  onImportRecent: _onImportRecent,
   onNextLearnBranch,
   onOpenInReview,
   onQuitSession,
@@ -311,7 +259,6 @@ export const LinesPanel = memo(function LinesPanel({
   linesStudyMode: LinesStudyMode;
   loading: boolean;
   onChangeTrainSide: (side: 'white' | 'black') => void;
-  onImportRecent: () => void;
   onNextLearnBranch: () => void;
   onOpenInReview: () => void;
   onQuitSession: () => void;
@@ -1378,7 +1325,6 @@ export function GameReviewPanel({
   preloadingGameLink,
   recentGameTimeClass,
   reviewMoments,
-  positionLoading,
   setShowArrow,
   timelineAnalyses,
   timelineAnalysesLength,
@@ -2219,8 +2165,6 @@ function capitalizeRecentGameTimeClass(value: ChessComRecentGameTimeClass) {
 
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
-
-const MASTERY_GRADE_ORDER: MasteryGrade[] = ['F', 'E', 'D', 'C', 'B', 'A', 'S'];
 
 export function PgnImportDialog({
   fileName,

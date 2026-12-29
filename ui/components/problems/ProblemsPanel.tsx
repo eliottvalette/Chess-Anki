@@ -39,12 +39,14 @@ export function ProblemsPanel() {
     [stats.themes],
   );
   const established = themeRows.filter((row) => row.attempts >= 3);
+  const insightCount = Math.min(3, Math.floor(established.length / 2));
   const strengths = [...established]
     .sort((a, b) => b.accuracy - a.accuracy || a.totalResponseMs / a.attempts - b.totalResponseMs / b.attempts)
-    .slice(0, 3);
+    .slice(0, insightCount);
   const weaknesses = [...established]
     .sort((a, b) => a.accuracy - b.accuracy || b.totalResponseMs / b.attempts - a.totalResponseMs / a.attempts)
-    .slice(0, 3);
+    .filter((row) => !strengths.some((strong) => strong.name === row.name))
+    .slice(0, insightCount);
 
   return (
     <div className="flex flex-col gap-5 pb-2">
@@ -106,7 +108,7 @@ export function ProblemsPanel() {
           {problem && <span className="font-mono text-[12px] text-(--text-muted)">#{problem.id}</span>}
         </div>
         <label className="flex flex-col gap-1.5 text-[12px] text-(--text-soft)" htmlFor="problem-theme">
-          Practice category
+          Next category
           <select
             className="h-10 w-full rounded-lg border border-(--border) bg-(--surface) px-3 text-[13px] text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"
             id="problem-theme"
@@ -129,9 +131,6 @@ export function ProblemsPanel() {
           <p role="status" className="text-[13px] text-(--text-soft)">
             Loading a problem…
           </p>
-        )}
-        {status === 'idle' && !error && !storageError && (
-          <p className="text-[13px] text-(--text-soft)">Preparing the first problem…</p>
         )}
         {error && (
           <div role="alert" className="text-[13px] leading-5 text-(--danger)">
@@ -222,7 +221,7 @@ export function ProblemsPanel() {
         )}
       </section>
 
-      {established.length > 0 && (
+      {established.length >= 2 && (
         <section aria-label="Strengths and weaknesses" className="border-b border-(--border-soft) pb-5">
           <h2 className="text-[15px] font-medium text-(--text)">Strengths and weaknesses</h2>
           <div className="mt-3 grid grid-cols-2 gap-4">

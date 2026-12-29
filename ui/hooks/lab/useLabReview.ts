@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import type { TimelineReview } from '@/lib/chess-analysis-client';
 import { restoreGameFromHistory } from '@/lib/chess-analysis-client';
 import { type ChessSoundKey, getMoveSoundSequence } from '@/lib/chess-sounds';
-import type { DeckCard } from '@/lib/opening-training';
 import type { LabState } from '../useLabState';
 
 export function useLabReview(
@@ -11,15 +10,13 @@ export function useLabReview(
     reviewPlaybackRequestIdRef: React.MutableRefObject<number>;
     playSoundSequence: (keys: ChessSoundKey[]) => void;
     jumpToIndex: (index: number) => void;
-    activeDeckCard: DeckCard | null;
     reviewPlayerSide: 'white' | 'black' | null;
     orientation: 'white' | 'black';
   },
 ) {
   const { moveHistory, initialFen, historyIndex, setHistoryIndex, setGame, setMode, setReviewIndex } = state;
 
-  const { reviewPlaybackRequestIdRef, playSoundSequence, jumpToIndex, activeDeckCard, reviewPlayerSide, orientation } =
-    context;
+  const { reviewPlaybackRequestIdRef, playSoundSequence, jumpToIndex, reviewPlayerSide, orientation } = context;
 
   const playToHistoryIndex = useCallback(
     async (targetIndex: number, deps: { clearVariation: () => void; clearSelection: () => void }) => {
@@ -40,7 +37,7 @@ export function useLabReview(
         const replayedMove = moveHistory[nextIndex - 1];
 
         if (replayedMove) {
-          const playerSide = activeDeckCard?.side ?? reviewPlayerSide;
+          const playerSide = reviewPlayerSide;
           const isSelfMove =
             playerSide == null
               ? orientation === 'white'
@@ -66,7 +63,6 @@ export function useLabReview(
       }
     },
     [
-      activeDeckCard?.side,
       historyIndex,
       initialFen,
       jumpToIndex,

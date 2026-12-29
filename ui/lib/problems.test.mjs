@@ -39,6 +39,20 @@ test('parseProblem checks every move in the multi-step solution', () => {
   );
 });
 
+test('parseProblem accepts a promotion and rejects a missing promotion choice', () => {
+  const promotion = {
+    puzzle: {
+      id: 'Q4q5Z',
+      rating: 1200,
+      fen: '7k/P7/8/8/8/8/8/7K w - - 0 1',
+      solution: ['a7a8q'],
+      themes: ['promotion'],
+    },
+  };
+  assert.equal(parseProblem(promotion).solution[0], 'a7a8q');
+  assert.throws(() => parseProblem({ puzzle: { ...promotion.puzzle, solution: ['a7a8'] } }), /illegal solution move/);
+});
+
 test('difficulty changes at each rating boundary', () => {
   assert.deepEqual([1199, 1200, 1399, 1400, 1599, 1600, 1799, 1800].map(getProblemDifficulty), [
     'easiest',
@@ -96,8 +110,10 @@ test('saved progress rejects corruption rather than resetting silently', () => {
     /invalid statistics/,
   );
   assert.throws(
-    () => readProblemStats(JSON.stringify({ ...createProblemStats(), recent: [{}] })),
+    () => readProblemStats(JSON.stringify({ ...createProblemStats(), attempted: 1, recent: [{}] })),
     /invalid recent attempt/,
   );
+  assert.throws(() => readProblemStats(JSON.stringify({ ...createProblemStats(), themes: [] })), /unsupported format/);
+  assert.throws(() => readProblemStats(JSON.stringify({ ...createProblemStats(), rating: 0 })), /unsupported format/);
   assert.throws(() => scoreProblemAttempt(1500, 1700, true, -1), /nonnegative thinking time/);
 });

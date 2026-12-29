@@ -12,28 +12,15 @@ import {
   useState,
 } from 'react';
 import type { WorkspaceMode } from '@/components/chess-lab-panels';
-import { buildDeterministicAnalyzeRequest } from '@/lib/analysis-profile';
-import type { AnalysisResult } from '@/lib/analysis-types';
 import { releaseBrowserEnginePool } from '@/lib/browser-analysis-engine';
 import {
-  buildLiveTrainMoveReview,
-  cardMoveReviewsFromTimeline,
-  resolveTrainBoardMoveReview,
-  resolveTrainReplayBestMoveUci,
-  shouldUseLiveTrainMoveReview,
-} from '@/lib/card-move-reviews';
-import {
-  analyzeSinglePosition,
   buildGameReview,
   buildMoveUciHistory,
   extractMetadataFromGame,
   filterReviewMoments,
-  formatBestMove,
-  formatEvalCpLabel,
   formatScoreLabel,
   type GameMetadata,
   getAdvantageMeter,
-  getAdvantageMeterFromEvalCp,
   getBestMoveArrow,
   type ReviewCategory,
   restoreGameFromHistory,
@@ -46,13 +33,6 @@ import {
 import { type ChessSoundKey, getMoveSoundSequence, getPrimaryMoveSound } from '@/lib/chess-sounds';
 import type { ChessComRecentGameSummary } from '@/lib/chesscom';
 import {
-  getDeckProgressEntry,
-  getDeckStudyQueue,
-  sortCardsForReview,
-  summarizeDeckProgress,
-  summarizeLineMastery,
-} from '@/lib/deck-progress';
-import {
   isPositionAnalysisCurrent,
   resolveLinesBoardEarlyOpeningConcern,
   resolveLinesBoardEvalCp,
@@ -61,8 +41,8 @@ import {
 } from '@/lib/lines-board-eval';
 import { resolveLinesBoardReviewCategory } from '@/lib/lines-board-review';
 import { buildLinesStudyDebugSnapshot } from '@/lib/lines-debug-snapshot';
+import type { LinesFeedback as DeckFeedback } from '@/lib/lines-feedback';
 import { buildLinesReviewTransfer } from '@/lib/lines-review-transfer';
-import type { DeckCard, DeckFeedback } from '@/lib/opening-training';
 import {
   classifyBoardMoveAtHistoryIndex,
   hasRemainingLearnBranches,
@@ -75,37 +55,28 @@ import {
 } from '@/lib/opening-tree';
 import type { SavedOpeningAttempt } from '@/lib/opening-trees-client';
 import { requestOpeningTreesJson } from '@/lib/opening-trees-client';
-import { resolvePostMoveVerifiedReviewCardAnswer } from '@/lib/review-card-answer';
 import { WorkspaceSnapshotStore } from '@/lib/workspace-snapshot-store';
 import { useLabAudio } from '../../hooks/lab/useLabAudio';
-import { useLabDeckManager } from '../../hooks/lab/useLabDeckManager';
 import { useLabEngine } from '../../hooks/lab/useLabEngine';
 import { useLabGame } from '../../hooks/lab/useLabGame';
 import { useLabLines } from '../../hooks/lab/useLabLines';
 import { useLabReplay } from '../../hooks/lab/useLabReplay';
 import { useLabReview } from '../../hooks/lab/useLabReview';
-import { useLabTraining } from '../../hooks/lab/useLabTraining';
 import { useLinesSession } from '../../hooks/lab/useLinesSession';
 import { useRecentGames } from '../../hooks/lab/useRecentGames';
-import { useTrainingProfile } from '../../hooks/lab/useTrainingProfile';
 import { useLabState } from '../../hooks/useLabState';
 import {
   buildTimelineReviews,
   type CachedTimelineAnalysis,
-  clearTrainingCredentials,
-  createEmptyTrainSessionStats,
   createEmptyWorkspaceSnapshot,
-  dedupeBoardArrows,
   getPositionCacheKey,
   getRecentGameCacheKey,
-  isOpponentTurnFromFen,
   isUsableCachedTimelineAnalysis,
-  LAST_TRAINING_DECK_STORAGE_KEY,
   loadCachedTimelineAnalysis,
   normalizeWorkspaceSnapshot,
-  persistTrainingCredentials,
   readRecentGameAnalysis,
   saveCachedTimelineAnalysis,
+  type WorkspaceSnapshot,
 } from '../../lib/lab-helpers';
 
 const TIMELINE_CACHE_PROGRESS = 4;
@@ -208,45 +179,6 @@ function getCapturedMaterialValue(moves: StoredMove[], playerColor: 'white' | 'b
   }, 0);
 }
 
-export type TrainingProfile = {
-  id: string;
-  username: string;
-};
-
-type TrainSessionStats = {
-  completed: number;
-  hits: number;
-  misses: number;
-};
-
-type WorkspaceSnapshot = {
-  initialFen: string | null;
-  moveHistory: StoredMove[];
-  historyIndex: number;
-  variationBaseIndex: number | null;
-  variationMoves: StoredMove[];
-  variationIndex: number;
-  metadata: GameMetadata | null;
-  whiteAvatarUrl: string | null;
-  blackAvatarUrl: string | null;
-  fileName: string;
-  orientation: 'white' | 'black';
-  showArrow: boolean;
-  reviewIndex: number;
-  activeDeckCard: DeckCard | null;
-  deckFeedback: DeckFeedback | null;
-  deckIndex: number;
-  trainAllSession: boolean;
-  trainAllQueue: DeckCard[];
-  trainSessionIndex: number;
-  trainSessionStats: TrainSessionStats;
-  positionAnalysis: AnalysisResult | null;
-  preMoveAnalyses: AnalysisResult[];
-  timelineAnalyses: AnalysisResult[];
-  serverError: string;
-  timelineError: string;
-};
-
 export function useLabOrchestrator() {
   const labState = useLabState();
   const {
@@ -293,7 +225,6 @@ export function useLabOrchestrator() {
     setPreMoveAnalyses,
     timelineAnalyses,
     setTimelineAnalyses,
-    positionLoading,
     setPositionLoading,
     setTimelineLoading,
     setTimelineProgress,
@@ -302,32 +233,9 @@ export function useLabOrchestrator() {
     timelineError,
     setTimelineError,
     boardWidth,
-    deckIndex,
-    setDeckIndex,
-    trainAllSession,
-    setTrainAllSession,
-    trainAllQueue,
-    setTrainAllQueue,
-    trainSessionIndex,
-    setTrainSessionIndex,
-    trainSessionStats,
-    setTrainSessionStats,
-    activeDeckCard,
-    setActiveDeckCard,
     deckFeedback,
     setDeckFeedback,
-    deckFeedbackArrowsVisible,
     setDeckFeedbackArrowsVisible,
-    openingLines,
-    deckCards,
-    setDeckCards,
-    setDeckSummaries,
-    selectedDeckId,
-    setSelectedDeckId,
-    deckLibraryLoading,
-    deckCardsLoading,
-    setDeckActionLoading,
-    setDeckActionError,
     setOpeningTrees,
     setActiveOpeningTree,
     setSelectedOpeningTreeId,
@@ -338,26 +246,10 @@ export function useLabOrchestrator() {
     openingDrillActive,
     drillPathRef,
     drillPathIndexRef,
-    setReviewDeckSaveStatus,
-    deckProgress,
-    setDeckProgress,
     chesscomUsername,
     recentChessGames,
-    trainingProfile,
-    setTrainingProfile,
-    trainingProfileBootstrapping,
-    setTrainingProfileSubmitting,
-    setTrainingProfileError,
-    trainingUsername,
-    setTrainingUsername,
-    trainingPassword,
-    setTrainingPassword,
-    trainingCredentialsHydratedRef,
-    setFocusTrainCreateDeck,
-    saveReplayFromStart,
     deckPlaybackBusy,
     setDeckPlaybackBusy,
-    trainAnalysisTick,
     boardStageRef,
     evalRailRef,
     positionRequestIdRef,
@@ -374,9 +266,6 @@ export function useLabOrchestrator() {
   const activeRecentGamePgnRef = useRef<string | null>(null);
   const linesBoardFilterPreviewKeyRef = useRef<string | null>(null);
   const lastReviewInteractionAtRef = useRef(Date.now());
-  const progressHydratedRef = useRef(false);
-  const progressSyncTimerRef = useRef<number | null>(null);
-  const lastDeckLibraryProfileIdRef = useRef<string | null>(null);
 
   const workspaceSnapshotStoreRef = useRef(new WorkspaceSnapshotStore<WorkspaceSnapshot>());
   const workspaceStateRef = useRef<WorkspaceSnapshot>(createEmptyWorkspaceSnapshot());
@@ -529,10 +418,7 @@ export function useLabOrchestrator() {
   }, [historyIndex, moveHistory, variationBaseIndex, variationIndex, variationMoves]);
 
   const currentMoveList = useMemo(() => buildMoveUciHistory(currentMoves), [currentMoves]);
-  const currentLineKey = useMemo(
-    () => getPositionCacheKey(initialFen, currentMoveList, activeDeckCard ? 'training' : 'review'),
-    [activeDeckCard, currentMoveList, initialFen],
-  );
+  const currentLineKey = useMemo(() => getPositionCacheKey(initialFen, currentMoveList), [currentMoveList, initialFen]);
 
   const engineContext = useMemo(
     () => ({
@@ -581,81 +467,10 @@ export function useLabOrchestrator() {
     rememberRecentGameAccuracy,
   } = useRecentGames(labState, recentGamesRefs, recentGamesAnalysis);
 
-  const trainingProfileRefs = useMemo(
-    () => ({
-      progressHydratedRef,
-      progressSyncTimerRef,
-      trainingCredentialsHydratedRef,
-    }),
-    [trainingCredentialsHydratedRef],
-  );
-
-  const { saveTrainingAttempt, hydrateTrainingProgressRef } = useTrainingProfile(labState, trainingProfileRefs);
-
   const { cancelSoundSequence, playSound, playSoundSequence } = useLabAudio();
 
-  const trainAnswerFeedback = useMemo(
-    () =>
-      deckFeedback && !deckFeedback.pending
-        ? {
-            correct: deckFeedback.correct,
-            playedUci: deckFeedback.playedUci,
-            evalLossCp: deckFeedback.evalLossCp,
-          }
-        : null,
-    [deckFeedback],
-  );
-  const trainPositionAnalyses = useMemo(() => {
-    void trainAnalysisTick;
-    const prefetchComplete = Boolean(activeDeckCard && deckFeedback && !deckFeedback.pending);
-    const maxMoveCount = prefetchComplete ? moveHistory.length : Math.min(moveHistory.length, historyIndex + 1);
-    const analyses: Array<AnalysisResult | null> = [];
-
-    for (let moveCount = 0; moveCount <= maxMoveCount; moveCount += 1) {
-      const moveList = buildMoveUciHistory(currentMoves.slice(0, moveCount));
-      const cacheKey = getPositionCacheKey(initialFen, moveList, 'training');
-      analyses[moveCount] = positionCacheRef.current.get(cacheKey) ?? null;
-    }
-
-    if (positionAnalysis) {
-      analyses[historyIndex] = positionAnalysis;
-    }
-
-    return analyses;
-    // trainAnalysisTick busts stale reads from positionCacheRef after async analysis completes.
-  }, [
-    activeDeckCard,
-    currentMoves,
-    deckFeedback,
-    historyIndex,
-    initialFen,
-    moveHistory.length,
-    positionAnalysis,
-    trainAnalysisTick,
-    positionCacheRef,
-  ]);
-  const activeTrainMoveReview = useMemo(() => {
-    if (!activeDeckCard || historyIndex <= 0) {
-      return null;
-    }
-
-    const moveIndex = historyIndex - 1;
-
-    if (shouldUseLiveTrainMoveReview(activeDeckCard, currentMoves, moveIndex, trainAnswerFeedback)) {
-      return buildLiveTrainMoveReview(moveIndex, currentMoves, trainPositionAnalyses, initialFen);
-    }
-
-    return resolveTrainBoardMoveReview(activeDeckCard, moveIndex, currentMoves, initialFen, trainAnswerFeedback);
-  }, [activeDeckCard, currentMoves, historyIndex, initialFen, trainAnswerFeedback, trainPositionAnalyses]);
-  const trainUsesLivePositionEval = useMemo(() => {
-    if (!activeDeckCard || historyIndex <= 0) {
-      return false;
-    }
-
-    return shouldUseLiveTrainMoveReview(activeDeckCard, currentMoves, historyIndex - 1, trainAnswerFeedback);
-  }, [activeDeckCard, currentMoves, historyIndex, trainAnswerFeedback]);
   const reviewDisplayAnalysis = useMemo(() => {
-    if (!hasLoadedGame || activeDeckCard) {
+    if (!hasLoadedGame) {
       return null;
     }
 
@@ -664,15 +479,7 @@ export function useLabOrchestrator() {
     }
 
     return preMoveAnalyses[historyIndex] ?? timelineAnalyses[historyIndex - 1] ?? null;
-  }, [
-    activeDeckCard,
-    hasLoadedGame,
-    historyIndex,
-    preMoveAnalyses,
-    timelineAnalyses,
-    variationBaseIndex,
-    variationIndex,
-  ]);
+  }, [hasLoadedGame, historyIndex, preMoveAnalyses, timelineAnalyses, variationBaseIndex, variationIndex]);
   const displayAnalysis = reviewDisplayAnalysis ?? positionAnalysis;
   const linesStudyTree = useMemo(() => {
     if (mode !== 'lines' || !activeOpeningTree) {
@@ -682,7 +489,7 @@ export function useLabOrchestrator() {
     return resolveLinesStudyOpeningTree(activeOpeningTree, labState.linesStudyMode, labState.learnMaxPly);
   }, [activeOpeningTree, labState.learnMaxPly, labState.linesStudyMode, mode]);
   const linesPositionCacheKey = useMemo(
-    () => getPositionCacheKey(initialFen, currentMoveList, 'review'),
+    () => getPositionCacheKey(initialFen, currentMoveList),
     [currentMoveList, initialFen],
   );
   const linesEngineAnalysisIsCurrent = useMemo(
@@ -710,30 +517,8 @@ export function useLabOrchestrator() {
       return formatScoreLabel(displayAnalysis, orientation);
     }
 
-    if (!trainUsesLivePositionEval && activeTrainMoveReview?.whiteEvalCp != null) {
-      return formatEvalCpLabel(activeTrainMoveReview.whiteEvalCp, orientation);
-    }
-
-    if (activeDeckCard && historyIndex > 0) {
-      const whiteEvalCp = activeDeckCard.moveReviews[historyIndex - 1]?.whiteEvalCp;
-
-      if (whiteEvalCp != null) {
-        return formatEvalCpLabel(whiteEvalCp, orientation);
-      }
-    }
-
     return formatScoreLabel(displayAnalysis, orientation);
-  }, [
-    activeDeckCard,
-    activeTrainMoveReview,
-    displayAnalysis,
-    historyIndex,
-    linesBoardEvalCp,
-    linesEngineAnalysisIsCurrent,
-    mode,
-    orientation,
-    trainUsesLivePositionEval,
-  ]);
+  }, [displayAnalysis, linesBoardEvalCp, linesEngineAnalysisIsCurrent, mode, orientation]);
   const whiteAdvantage = useMemo(() => {
     if (mode === 'lines') {
       return resolveLinesBoardWhiteAdvantage({
@@ -747,77 +532,9 @@ export function useLabOrchestrator() {
       return getAdvantageMeter(displayAnalysis);
     }
 
-    if (!trainUsesLivePositionEval && activeTrainMoveReview?.whiteEvalCp != null) {
-      return getAdvantageMeterFromEvalCp(activeTrainMoveReview.whiteEvalCp);
-    }
-
-    if (activeDeckCard && historyIndex > 0) {
-      const whiteEvalCp = activeDeckCard.moveReviews[historyIndex - 1]?.whiteEvalCp;
-
-      if (whiteEvalCp != null) {
-        return getAdvantageMeterFromEvalCp(whiteEvalCp);
-      }
-    }
-
     return getAdvantageMeter(displayAnalysis);
-  }, [
-    activeDeckCard,
-    activeTrainMoveReview,
-    displayAnalysis,
-    historyIndex,
-    linesBoardEvalCp,
-    linesEngineAnalysisIsCurrent,
-    mode,
-    trainUsesLivePositionEval,
-  ]);
-  const isTrainCardFinished =
-    (activeDeckCard != null || mode === 'lines') && deckFeedback != null && !deckFeedback.pending;
-  const isAtDeckFailureFeedbackView =
-    isTrainCardFinished &&
-    deckFeedback != null &&
-    !deckFeedback.correct &&
-    deckFeedbackArrowsVisible &&
-    historyIndex === moveHistory.length;
-  const isViewingDeckFailurePosition =
-    isAtDeckFailureFeedbackView && activeDeckCard != null && isOpponentTurnFromFen(currentFen, activeDeckCard.side);
-  const trainReplayBestMoveUci = useMemo(() => {
-    if (!isTrainCardFinished || !activeDeckCard) {
-      return null;
-    }
-
-    return resolveTrainReplayBestMoveUci(
-      activeDeckCard,
-      historyIndex,
-      moveHistory,
-      trainPositionAnalyses,
-      positionAnalysis,
-    );
-  }, [activeDeckCard, historyIndex, isTrainCardFinished, moveHistory, positionAnalysis, trainPositionAnalyses]);
-  const reviewBestMoveArrow =
-    !activeDeckCard && (mode === 'review' || showArrow) ? getBestMoveArrow(displayAnalysis?.bestMove ?? null) : [];
-  const deckAnswerArrow = isAtDeckFailureFeedbackView
-    ? getBestMoveArrow(deckFeedback?.expectedUci ?? activeDeckCard?.answerUci ?? null)
-    : [];
-  const trainBestMoveArrow =
-    isTrainCardFinished && !isAtDeckFailureFeedbackView ? getBestMoveArrow(trainReplayBestMoveUci) : [];
-  const deckOpponentArrow =
-    isViewingDeckFailurePosition && !positionLoading && positionAnalysis?.bestMove
-      ? getBestMoveArrow(positionAnalysis?.bestMove ?? null, '#ff456f')
-      : [];
-  const deckOpponentBestSan =
-    isViewingDeckFailurePosition && !positionLoading && positionAnalysis?.bestMove
-      ? formatBestMove(currentFen, positionAnalysis.bestMove)
-      : null;
-  const reviewSaveMoveSan =
-    !activeDeckCard && hasLoadedGame && !positionLoading && displayAnalysis?.bestMove
-      ? formatBestMove(currentFen, displayAnalysis.bestMove)
-      : null;
-  const boardArrows =
-    mode === 'lines'
-      ? []
-      : activeDeckCard
-        ? dedupeBoardArrows([...trainBestMoveArrow, ...deckAnswerArrow, ...deckOpponentArrow])
-        : reviewBestMoveArrow;
+  }, [displayAnalysis, linesBoardEvalCp, linesEngineAnalysisIsCurrent, mode]);
+  const boardArrows = mode === 'lines' || !showArrow ? [] : getBestMoveArrow(displayAnalysis?.bestMove ?? null);
   const whiteReviewName = metadata?.whitePlayer ?? 'White';
   const blackReviewName = metadata?.blackPlayer ?? 'Black';
   const whiteBoardPlayer = useMemo(
@@ -850,30 +567,6 @@ export function useLabOrchestrator() {
   );
   const topBoardPlayer = orientation === 'white' ? blackBoardPlayer : whiteBoardPlayer;
   const bottomBoardPlayer = orientation === 'white' ? whiteBoardPlayer : blackBoardPlayer;
-  const sortedDeckCards = useMemo(() => sortCardsForReview(deckCards, deckProgress), [deckCards, deckProgress]);
-  const availableDeckCards = useMemo(
-    () => getDeckStudyQueue(sortedDeckCards, deckProgress),
-    [deckProgress, sortedDeckCards],
-  );
-  const trainStatsCards = trainAllSession ? trainAllQueue : deckCards;
-  const deckStats = useMemo(
-    () => summarizeDeckProgress(trainStatsCards, deckProgress),
-    [deckProgress, trainStatsCards],
-  );
-  const trainSessionCardTotal = trainAllSession ? trainAllQueue.length : availableDeckCards.length;
-  const trainSessionCardCurrent = trainAllSession
-    ? trainSessionIndex + 1
-    : Math.max(
-        1,
-        (activeDeckCard ? availableDeckCards.findIndex((card) => card.id === activeDeckCard.id) : deckIndex) + 1,
-      );
-  const nextDeckCard = availableDeckCards[deckIndex % Math.max(1, availableDeckCards.length)] ?? null;
-  const viewedDeckCard = activeDeckCard ?? nextDeckCard;
-  const activeDeckProgress = useMemo(
-    () => (viewedDeckCard ? getDeckProgressEntry(deckProgress, viewedDeckCard.id) : null),
-    [deckProgress, viewedDeckCard],
-  );
-  const deckLineMastery = useMemo(() => summarizeLineMastery(deckCards, deckProgress), [deckCards, deckProgress]);
   const reviewPlayerSide = useMemo(() => {
     if (!metadata) {
       return null;
@@ -957,13 +650,11 @@ export function useLabOrchestrator() {
   const boardSquareStyles = useMemo(() => {
     const nextStyles: Record<string, CSSProperties> = {};
     const lastMove = currentMoves[currentMoves.length - 1];
-    const reviewCategory = activeDeckCard
-      ? (activeTrainMoveReview?.category ?? null)
-      : linesBoardClassification
-        ? linesBoardReviewCategory
-        : hasLoadedGame && variationBaseIndex == null && historyIndex > 0
-          ? timelineReviews[historyIndex - 1]?.category
-          : null;
+    const reviewCategory = linesBoardClassification
+      ? linesBoardReviewCategory
+      : hasLoadedGame && variationBaseIndex == null && historyIndex > 0
+        ? timelineReviews[historyIndex - 1]?.category
+        : null;
     const styledMove = linesBoardClassification?.move ?? lastMove;
     const lastMoveStyle = getReviewMoveStyle(reviewCategory);
 
@@ -977,8 +668,6 @@ export function useLabOrchestrator() {
       ...squareStyles,
     };
   }, [
-    activeDeckCard,
-    activeTrainMoveReview,
     currentMoves,
     hasLoadedGame,
     historyIndex,
@@ -994,13 +683,11 @@ export function useLabOrchestrator() {
     }
 
     const lastMove = currentMoves[currentMoves.length - 1];
-    const category = activeDeckCard
-      ? (activeTrainMoveReview?.category ?? null)
-      : linesBoardClassification
-        ? linesBoardReviewCategory
-        : hasLoadedGame
-          ? timelineReviews[historyIndex - 1]?.category
-          : null;
+    const category = linesBoardClassification
+      ? linesBoardReviewCategory
+      : hasLoadedGame
+        ? timelineReviews[historyIndex - 1]?.category
+        : null;
 
     const badgeMove = linesBoardClassification?.move ?? lastMove;
 
@@ -1021,8 +708,6 @@ export function useLabOrchestrator() {
       ...placement,
     };
   }, [
-    activeDeckCard,
-    activeTrainMoveReview,
     boardWidth,
     currentMoves,
     hasLoadedGame,
@@ -1105,13 +790,6 @@ export function useLabOrchestrator() {
   }, [mode, recentChessGames.length]);
 
   const suppressSpaceKeyUpRef = useRef(false);
-  const loadTrainingDeckRef = useRef<
-    (
-      deckId?: string | null,
-      options?: { autoStart?: boolean; allDecks?: boolean; libraryLoading?: boolean },
-    ) => Promise<void>
-  >(async () => undefined);
-  const deckCardPromptStartedAtRef = useRef<number | null>(null);
   const advanceDrillToStepRef = useRef<
     (stepIndex: number, options?: { isOpponentMovePlayback?: boolean; syncOnly?: boolean }) => void
   >(() => {});
@@ -1133,9 +811,7 @@ export function useLabOrchestrator() {
       linesGameTimeoutRef,
       playSoundSequence,
       playSound,
-      saveTrainingAttempt,
       timelineRefineRequestIdRef,
-      deckCardPromptStartedAtRef,
       modeRef,
       drillPathRef,
       drillPathIndexRef,
@@ -1149,7 +825,6 @@ export function useLabOrchestrator() {
     [
       playSoundSequence,
       playSound,
-      saveTrainingAttempt,
       timelineRefineRequestIdRef,
       deckPlaybackRequestIdRef,
       deckReplayInitialFenRef,
@@ -1203,14 +878,8 @@ export function useLabOrchestrator() {
       setOrientation(snapshot.orientation);
       setShowArrow(snapshot.showArrow);
       setReviewIndex(snapshot.reviewIndex);
-      setActiveDeckCard(snapshot.activeDeckCard);
       setDeckFeedback(snapshot.deckFeedback);
       setDeckFeedbackArrowsVisible(false);
-      setDeckIndex(snapshot.deckIndex);
-      setTrainAllSession(snapshot.trainAllSession);
-      setTrainAllQueue([...(snapshot.trainAllQueue ?? [])]);
-      setTrainSessionIndex(snapshot.trainSessionIndex ?? 0);
-      setTrainSessionStats({ ...(snapshot.trainSessionStats ?? createEmptyTrainSessionStats()) });
       setPositionAnalysis(snapshot.positionAnalysis);
       setPreMoveAnalyses(snapshot.preMoveAnalyses);
       setTimelineAnalyses(snapshot.timelineAnalyses);
@@ -1231,11 +900,9 @@ export function useLabOrchestrator() {
       setSquareStyles({});
     },
     [
-      setActiveDeckCard,
       setBlackAvatarUrl,
       setDeckFeedback,
       setDeckFeedbackArrowsVisible,
-      setDeckIndex,
       setFileName,
       setGame,
       setHistoryIndex,
@@ -1250,10 +917,6 @@ export function useLabOrchestrator() {
       setShowArrow,
       setTimelineAnalyses,
       setTimelineError,
-      setTrainAllQueue,
-      setTrainAllSession,
-      setTrainSessionIndex,
-      setTrainSessionStats,
       setVariationBaseIndex,
       setVariationMoves,
       setVariationIndex,
@@ -1276,14 +939,6 @@ export function useLabOrchestrator() {
     workspaceSnapshotStoreRef.current.save('review', normalizeWorkspaceSnapshot(workspaceStateRef.current));
   }, []);
 
-  const persistTrainWorkspaceSnapshot = useCallback(() => {
-    if (modeRef.current !== 'train') {
-      return;
-    }
-
-    workspaceSnapshotStoreRef.current.save('train', normalizeWorkspaceSnapshot(workspaceStateRef.current));
-  }, []);
-
   const persistLinesWorkspaceSnapshot = useCallback(() => {
     if (modeRef.current !== 'lines') {
       return;
@@ -1300,8 +955,6 @@ export function useLabOrchestrator() {
 
       if (modeRef.current === 'review') {
         persistReviewWorkspaceSnapshot();
-      } else if (modeRef.current === 'train') {
-        persistTrainWorkspaceSnapshot();
       } else if (modeRef.current === 'lines') {
         persistLinesWorkspaceSnapshot();
       }
@@ -1311,7 +964,6 @@ export function useLabOrchestrator() {
       if (nextSnapshot) {
         applyWorkspaceSnapshot(nextSnapshot);
       } else if (nextMode === 'lines') {
-        setActiveDeckCard(null);
         setDeckFeedback(null);
         setDeckFeedbackArrowsVisible(false);
       }
@@ -1323,55 +975,13 @@ export function useLabOrchestrator() {
     },
     [
       applyWorkspaceSnapshot,
-      setActiveDeckCard,
       setDeckFeedback,
       setDeckFeedbackArrowsVisible,
       setMode,
       setShowArrow,
-      persistTrainWorkspaceSnapshot,
       persistReviewWorkspaceSnapshot,
       persistLinesWorkspaceSnapshot,
     ],
-  );
-
-  const openTrainCreateDeck = useCallback(() => {
-    if (!trainingProfile) {
-      setFocusTrainCreateDeck(true);
-      return;
-    }
-
-    switchWorkspaceMode('train');
-    setFocusTrainCreateDeck(true);
-  }, [switchWorkspaceMode, trainingProfile, setFocusTrainCreateDeck]);
-
-  const trainingContext = useMemo(
-    () => ({
-      playSound,
-      playSoundSequence,
-      clearVariation,
-      clearSelection,
-      persistReviewWorkspaceSnapshot,
-      deckCardPromptStartedAtRef,
-      deckReplayInitialFenRef,
-      deckReplayMovesRef,
-      timelineRefineRequestIdRef,
-      modeRef,
-    }),
-    [
-      clearSelection,
-      clearVariation,
-      persistReviewWorkspaceSnapshot,
-      playSound,
-      playSoundSequence,
-      timelineRefineRequestIdRef,
-      deckReplayInitialFenRef,
-      deckReplayMovesRef,
-    ],
-  );
-
-  const { playDeckReplayToIndex, startDeckCardWithReplay, loadTrainingDeck, selectedDeckIdRef } = useLabTraining(
-    labState,
-    trainingContext,
   );
 
   const playBoardMovesToIndex = useLabReplay(labState, {
@@ -1385,9 +995,6 @@ export function useLabOrchestrator() {
   useEffect(() => {
     playDeckReplayToIndexRef.current = playBoardMovesToIndex;
   }, [playBoardMovesToIndex]);
-
-  const deckProgressRef = useRef(deckProgress);
-  const deckFeedbackRef = useRef(deckFeedback);
 
   const linesContext = useMemo(
     () => ({
@@ -1434,7 +1041,6 @@ export function useLabOrchestrator() {
     checkpointLoading,
     checkpointError,
     studyPreparing,
-    importRecentOpeningTrees,
     advanceDrillToStep,
     advanceReviewCard,
     startLinesLearn,
@@ -1461,28 +1067,22 @@ export function useLabOrchestrator() {
     advanceReviewCardRef.current = advanceReviewCard;
   }, [advanceReviewCard]);
 
-  const { createTrainingDeck, generateRecentTrainingDeck, renameTrainingDeck, deleteTrainingDeck } = useLabDeckManager(
-    labState,
-    { loadTrainingDeck },
-  );
-
   const { goToReviewMoment, cancelReviewPlayback } = useLabReview(labState, {
     reviewPlaybackRequestIdRef,
     playSoundSequence,
     jumpToIndex,
-    activeDeckCard,
     reviewPlayerSide,
     orientation,
   });
 
   const jumpToReviewIndex = useCallback(
     (index: number) => {
-      if (mode === 'review' && !activeDeckCard) {
+      if (mode === 'review') {
         cancelReviewPlayback();
       }
       jumpToIndex(index);
     },
-    [activeDeckCard, cancelReviewPlayback, jumpToIndex, mode],
+    [cancelReviewPlayback, jumpToIndex, mode],
   );
 
   const handleGoToReviewMoment = useCallback(
@@ -1491,40 +1091,6 @@ export function useLabOrchestrator() {
     },
     [clearSelection, clearVariation, goToReviewMoment, reviewMoments],
   );
-
-  loadTrainingDeckRef.current = loadTrainingDeck;
-
-  useEffect(() => {
-    deckProgressRef.current = deckProgress;
-  }, [deckProgress]);
-
-  useEffect(() => {
-    deckFeedbackRef.current = deckFeedback;
-  }, [deckFeedback]);
-
-  useEffect(() => {
-    selectedDeckIdRef.current = selectedDeckId;
-  }, [selectedDeckId, selectedDeckIdRef]);
-
-  useEffect(() => {
-    if (!trainingProfile?.id || trainingProfileBootstrapping || trainAllSession || mode !== 'train') {
-      if (!trainingProfile?.id) {
-        lastDeckLibraryProfileIdRef.current = null;
-      }
-
-      return;
-    }
-
-    if (lastDeckLibraryProfileIdRef.current === trainingProfile.id) {
-      return;
-    }
-
-    lastDeckLibraryProfileIdRef.current = trainingProfile.id;
-    const storedDeckId =
-      typeof window === 'undefined' ? null : window.localStorage.getItem(LAST_TRAINING_DECK_STORAGE_KEY);
-
-    void loadTrainingDeckRef.current(storedDeckId, { libraryLoading: true });
-  }, [mode, trainingProfile?.id, trainingProfileBootstrapping, trainAllSession]);
 
   useEffect(() => {
     if (!labState.linesUsername || mode !== 'lines') {
@@ -1555,299 +1121,7 @@ export function useLabOrchestrator() {
     setReviewIndex((value) => Math.max(0, Math.min(value, Math.max(0, reviewMoments.length - 1))));
   }, [reviewMoments.length, setReviewIndex]);
 
-  const loadDeckCard = useCallback(
-    async (card: DeckCard | null) => {
-      if (!card) {
-        return;
-      }
-
-      await startDeckCardWithReplay(card, openingLines);
-    },
-    [openingLines, startDeckCardWithReplay],
-  );
-
-  const finishDeckTrainingSession = useCallback(() => {
-    const wasTrainAllSession = trainAllSession;
-    const restoreDeckId =
-      selectedDeckId ??
-      (typeof window !== 'undefined' ? window.localStorage.getItem(LAST_TRAINING_DECK_STORAGE_KEY) : null);
-
-    setTrainAllSession(false);
-    setTrainAllQueue([]);
-    setTrainSessionIndex(0);
-    setTrainSessionStats(createEmptyTrainSessionStats());
-    setActiveDeckCard(null);
-    setDeckFeedback(null);
-    setDeckFeedbackArrowsVisible(false);
-    positionRequestIdRef.current += 1;
-    setGame(new Chess());
-    setInitialFen(null);
-    setMoveHistory([]);
-    setHistoryIndex(0);
-    clearVariation();
-    setMetadata(null);
-    setWhiteAvatarUrl(null);
-    setBlackAvatarUrl(null);
-    setFileName('');
-    setPositionAnalysis(null);
-    setPreMoveAnalyses([]);
-    setTimelineAnalyses([]);
-    setPositionLoading(false);
-    setTimelineLoading(false);
-    setServerError('');
-    setTimelineError('');
-    clearSelection();
-
-    if (wasTrainAllSession) {
-      void loadTrainingDeck(restoreDeckId, { autoStart: false, libraryLoading: false });
-    }
-  }, [
-    loadTrainingDeck,
-    selectedDeckId,
-    trainAllSession,
-    setTrainAllQueue,
-    setDeckFeedback,
-    positionRequestIdRef,
-    setMoveHistory,
-    setTrainAllSession,
-    setFileName,
-    setTimelineLoading,
-    setTimelineError,
-    clearSelection,
-    setTrainSessionIndex,
-    setWhiteAvatarUrl,
-    setTimelineAnalyses,
-    setHistoryIndex,
-    setActiveDeckCard,
-    setGame,
-    setDeckFeedbackArrowsVisible,
-    setPositionLoading,
-    setTrainSessionStats,
-    setPositionAnalysis,
-    setPreMoveAnalyses,
-    setBlackAvatarUrl,
-    setServerError,
-    setMetadata,
-    setInitialFen,
-    clearVariation,
-  ]);
-
-  const deckBusy = deckLibraryLoading || deckCardsLoading;
-
-  const trainDeckFromLibrary = useCallback(
-    async (deckId: string) => {
-      setTrainAllSession(false);
-      setTrainAllQueue([]);
-      setTrainSessionIndex(0);
-      setTrainSessionStats(createEmptyTrainSessionStats());
-      setActiveDeckCard(null);
-      setDeckFeedback(null);
-      setDeckFeedbackArrowsVisible(false);
-      setSelectedDeckId(deckId);
-
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(LAST_TRAINING_DECK_STORAGE_KEY, deckId);
-      }
-
-      if (deckId === selectedDeckId && deckCards.length > 0 && !deckBusy) {
-        const nextCard = getDeckStudyQueue(deckCards, deckProgress)[0] ?? null;
-
-        if (nextCard) {
-          setDeckIndex(0);
-          await startDeckCardWithReplay(nextCard, openingLines);
-        }
-
-        return;
-      }
-
-      await loadTrainingDeck(deckId, { autoStart: true, libraryLoading: false });
-    },
-    [
-      deckBusy,
-      deckCards,
-      deckProgress,
-      loadTrainingDeck,
-      openingLines,
-      selectedDeckId,
-      startDeckCardWithReplay,
-      setTrainAllQueue,
-      setDeckFeedback,
-      setDeckFeedbackArrowsVisible,
-      setTrainSessionStats,
-      setSelectedDeckId,
-      setDeckIndex,
-      setTrainSessionIndex,
-      setTrainAllSession,
-      setActiveDeckCard,
-    ],
-  );
-
-  const trainAllDecks = useCallback(async () => {
-    setTrainAllSession(true);
-    setActiveDeckCard(null);
-    setDeckFeedback(null);
-    setDeckFeedbackArrowsVisible(false);
-    await loadTrainingDeck(undefined, { autoStart: true, allDecks: true });
-  }, [loadTrainingDeck, setActiveDeckCard, setDeckFeedbackArrowsVisible, setTrainAllSession, setDeckFeedback]);
-
-  function selectSaveDeck(deckId: string) {
-    setSelectedDeckId(deckId);
-
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(LAST_TRAINING_DECK_STORAGE_KEY, deckId);
-    }
-  }
-
-  const advanceDeckCard = useCallback(() => {
-    deckPlaybackRequestIdRef.current += 1;
-    setDeckPlaybackBusy(false);
-    const feedback = deckFeedbackRef.current;
-
-    if (feedback && !feedback.pending) {
-      setTrainSessionStats((previous) => ({
-        completed: previous.completed + 1,
-        hits: previous.hits + (feedback.correct ? 1 : 0),
-        misses: previous.misses + (feedback.correct ? 0 : 1),
-      }));
-    }
-
-    if (trainAllSession) {
-      if (trainAllQueue.length === 0) {
-        return;
-      }
-
-      if (trainSessionIndex >= trainAllQueue.length - 1) {
-        finishDeckTrainingSession();
-        return;
-      }
-
-      const nextIndex = trainSessionIndex + 1;
-      setTrainSessionIndex(nextIndex);
-      loadDeckCard(trainAllQueue[nextIndex]);
-      return;
-    }
-
-    const sessionCards = availableDeckCards;
-
-    if (sessionCards.length === 0) {
-      return;
-    }
-
-    const currentCardId = activeDeckCard?.id ?? null;
-    const nextPriorityCard = sessionCards.find((card) => card.id !== currentCardId) ?? sessionCards[0];
-    const nextIndex = sessionCards.findIndex((card) => card.id === nextPriorityCard.id);
-
-    setDeckIndex(nextIndex);
-    loadDeckCard(nextPriorityCard);
-  }, [
-    activeDeckCard,
-    availableDeckCards,
-    finishDeckTrainingSession,
-    loadDeckCard,
-    trainAllQueue,
-    trainAllSession,
-    trainSessionIndex,
-    setTrainSessionIndex,
-    setTrainSessionStats,
-    setDeckPlaybackBusy,
-    setDeckIndex,
-    deckPlaybackRequestIdRef,
-  ]);
-
-  const deleteActiveDeckCard = useCallback(async () => {
-    const card = activeDeckCard ?? nextDeckCard;
-
-    if (!card || !selectedDeckId) {
-      return;
-    }
-
-    setDeckActionLoading(true);
-    setDeckActionError('');
-
-    try {
-      const response = await fetch('/api/training-deck', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          action: 'delete_card',
-          deckId: selectedDeckId,
-          cardId: card.id,
-        }),
-      });
-      const payload = (await response.json()) as { error?: string };
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? 'Unable to delete card.');
-      }
-
-      const remainingCards = deckCards.filter((entry) => entry.id !== card.id);
-      const nextProgress = { ...deckProgress };
-      delete nextProgress[card.id];
-
-      setDeckCards(remainingCards);
-      setDeckProgress(nextProgress);
-      setActiveDeckCard(null);
-      setDeckFeedback(null);
-      setDeckFeedbackArrowsVisible(false);
-
-      const nextTrainingCard = getDeckStudyQueue(remainingCards, nextProgress)[0] ?? null;
-
-      if (nextTrainingCard) {
-        loadDeckCard(nextTrainingCard);
-      } else {
-        positionRequestIdRef.current += 1;
-        setGame(new Chess());
-        setInitialFen(null);
-        setMoveHistory([]);
-        setHistoryIndex(0);
-        clearVariation();
-        setMetadata(null);
-        setFileName('');
-        setPositionAnalysis(null);
-        setPreMoveAnalyses([]);
-        setTimelineAnalyses([]);
-        clearSelection();
-      }
-
-      await loadTrainingDeck(selectedDeckId);
-    } catch (error) {
-      setDeckActionError(error instanceof Error ? error.message : 'Unable to delete card.');
-    } finally {
-      setDeckActionLoading(false);
-    }
-  }, [
-    activeDeckCard,
-    deckCards,
-    deckProgress,
-    loadDeckCard,
-    loadTrainingDeck,
-    nextDeckCard,
-    selectedDeckId,
-    setPositionAnalysis,
-    setDeckActionError,
-    setMetadata,
-    setTimelineAnalyses,
-    setGame,
-    setDeckFeedbackArrowsVisible,
-    setActiveDeckCard,
-    setDeckActionLoading,
-    setMoveHistory,
-    setFileName,
-    setPreMoveAnalyses,
-    setInitialFen,
-    setDeckFeedback,
-    setDeckCards,
-    setDeckProgress,
-    clearVariation,
-    positionRequestIdRef,
-    setHistoryIndex,
-    clearSelection,
-  ]);
-
   const keyboardStateRef = useRef({
-    activeDeckCard: null as typeof activeDeckCard,
-    advanceDeckCard: (() => undefined) as typeof advanceDeckCard,
     cancelReviewPlayback: (() => undefined) as typeof cancelReviewPlayback,
     clearSelection: (() => undefined) as typeof clearSelection,
     clearVariation: (() => undefined) as typeof clearVariation,
@@ -1874,8 +1148,6 @@ export function useLabOrchestrator() {
   });
 
   keyboardStateRef.current = {
-    activeDeckCard,
-    advanceDeckCard,
     cancelReviewPlayback,
     clearSelection,
     clearVariation,
@@ -1916,23 +1188,15 @@ export function useLabOrchestrator() {
         return;
       }
 
+      if (state.mode === 'problems') {
+        return;
+      }
+
       if (event.code === 'Space') {
         event.preventDefault();
         event.stopPropagation();
         suppressSpaceKeyUpRef.current = true;
         if (event.repeat) return;
-
-        if (state.mode === 'train' && state.activeDeckCard) {
-          if (state.deckPlaybackBusy) {
-            return;
-          }
-
-          if (state.activeDeckCard && state.deckFeedback && !state.deckFeedback.pending) {
-            state.advanceDeckCard();
-          }
-
-          return;
-        }
 
         const move = state.spaceMoveUci;
 
@@ -1951,7 +1215,7 @@ export function useLabOrchestrator() {
           return;
         }
 
-        if (state.mode === 'review' && !state.activeDeckCard && !state.openingDrillActive) {
+        if (state.mode === 'review' && !state.openingDrillActive) {
           state.cancelReviewPlayback();
           state.stepReviewHistoryBack();
           return;
@@ -1974,7 +1238,7 @@ export function useLabOrchestrator() {
           const replayedMove = state.moveHistory[boundedIndex];
 
           if (replayedMove) {
-            const playerSide = state.activeDeckCard?.side ?? state.reviewPlayerSide;
+            const playerSide = state.reviewPlayerSide;
             const isSelfMove =
               playerSide == null
                 ? state.orientation === 'white'
@@ -1986,7 +1250,7 @@ export function useLabOrchestrator() {
         }
 
         state.setHistoryIndex(boundedIndex);
-        if (state.activeDeckCard || state.openingDrillActive) {
+        if (state.openingDrillActive) {
           state.setDeckFeedbackArrowsVisible(false);
           state.setDeckFeedback(null);
         }
@@ -2003,7 +1267,7 @@ export function useLabOrchestrator() {
           return;
         }
 
-        if (state.mode === 'review' && !state.activeDeckCard && !state.openingDrillActive) {
+        if (state.mode === 'review' && !state.openingDrillActive) {
           state.cancelReviewPlayback();
           state.stepReviewHistoryForward();
           return;
@@ -2026,7 +1290,7 @@ export function useLabOrchestrator() {
           const replayedMove = state.moveHistory[state.historyIndex];
 
           if (replayedMove) {
-            const playerSide = state.activeDeckCard?.side ?? state.reviewPlayerSide;
+            const playerSide = state.reviewPlayerSide;
             const isSelfMove =
               playerSide == null
                 ? state.orientation === 'white'
@@ -2046,9 +1310,6 @@ export function useLabOrchestrator() {
         }
 
         state.setHistoryIndex(boundedIndex);
-        if (state.activeDeckCard) {
-          state.setDeckFeedbackArrowsVisible(false);
-        }
         state.clearVariation();
         state.setGame(nextGame);
         state.clearSelection();
@@ -2058,7 +1319,7 @@ export function useLabOrchestrator() {
         event.preventDefault();
         event.stopPropagation();
 
-        if (state.mode === 'review' && !state.activeDeckCard && !state.openingDrillActive) {
+        if (state.mode === 'review' && !state.openingDrillActive) {
           state.cancelReviewPlayback();
           state.jumpToIndex(state.moveHistory.length);
           return;
@@ -2073,9 +1334,6 @@ export function useLabOrchestrator() {
         const nextGame = restoreGameFromHistory(state.moveHistory, state.initialFen, boundedIndex);
 
         state.setHistoryIndex(boundedIndex);
-        if (state.activeDeckCard) {
-          state.setDeckFeedbackArrowsVisible(false);
-        }
         state.clearVariation();
         state.setGame(nextGame);
         state.clearSelection();
@@ -2089,7 +1347,7 @@ export function useLabOrchestrator() {
           return;
         }
 
-        if (state.mode === 'review' && !state.activeDeckCard && !state.openingDrillActive) {
+        if (state.mode === 'review' && !state.openingDrillActive) {
           state.cancelReviewPlayback();
           state.jumpToIndex(0);
           return;
@@ -2104,9 +1362,6 @@ export function useLabOrchestrator() {
         const nextGame = restoreGameFromHistory(state.moveHistory, state.initialFen, boundedIndex);
 
         state.setHistoryIndex(boundedIndex);
-        if (state.activeDeckCard) {
-          state.setDeckFeedbackArrowsVisible(false);
-        }
         state.clearVariation();
         state.setGame(nextGame);
         state.clearSelection();
@@ -2274,7 +1529,6 @@ export function useLabOrchestrator() {
     },
   ) {
     cancelRecentPreload('game opened');
-    persistTrainWorkspaceSnapshot();
     workspaceSnapshotStoreRef.current.remove('review');
     timelineRefineRequestIdRef.current += 1;
     activeRecentGameCacheKeyRef.current = options?.cacheKey ?? null;
@@ -2308,7 +1562,6 @@ export function useLabOrchestrator() {
       modeRef.current = 'review';
       setShowArrow(true);
       setReviewIndex(0);
-      setActiveDeckCard(null);
       setDeckFeedback(null);
       setDeckFeedbackArrowsVisible(false);
       setPositionAnalysis(null);
@@ -2438,129 +1691,6 @@ export function useLabOrchestrator() {
     }
   }
 
-  async function openTrainingProfile() {
-    setTrainingProfileSubmitting(true);
-    setTrainingProfileError('');
-
-    try {
-      const response = await fetch('/api/training-profile', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username: trainingUsername, password: trainingPassword }),
-      });
-      const payload = (await response.json()) as { profile?: TrainingProfile; error?: string };
-
-      if (!response.ok || !payload.profile) {
-        throw new Error(payload.error ?? 'Unable to open training profile.');
-      }
-
-      setTrainingProfile(payload.profile);
-      setTrainingUsername(payload.profile.username);
-      persistTrainingCredentials(payload.profile.username, trainingPassword);
-      setTrainingPassword(trainingPassword);
-      await hydrateTrainingProgressRef.current({ saveMerged: false });
-      await loadTrainingDeck(selectedDeckId);
-    } catch (error) {
-      setTrainingProfileError(error instanceof Error ? error.message : 'Unable to open training profile.');
-    } finally {
-      setTrainingProfileSubmitting(false);
-    }
-  }
-
-  async function logoutTrainingProfile() {
-    try {
-      const response = await fetch('/api/training-profile', {
-        method: 'DELETE',
-        credentials: 'same-origin',
-      });
-
-      if (!response.ok) {
-        throw new Error('Unable to log out of the training profile.');
-      }
-
-      clearTrainingCredentials();
-      setTrainingProfile(null);
-      setTrainingUsername('');
-      setTrainingPassword('');
-      setTrainingProfileError('');
-      setDeckCards([]);
-      setDeckSummaries([]);
-      setDeckProgress({});
-      setSelectedDeckId(null);
-    } catch (error) {
-      setTrainingProfileError(error instanceof Error ? error.message : 'Unable to log out of the training profile.');
-    }
-  }
-
-  async function saveReviewPositionToDeck() {
-    setReviewDeckSaveStatus('Saving');
-    setDeckActionError('');
-
-    try {
-      const rootAnalysis = displayAnalysis;
-      const side = game.turn() === 'b' ? 'black' : 'white';
-
-      if (!selectedDeckId || !rootAnalysis?.bestMove) {
-        throw new Error('Choose a deck and wait for analysis before saving.');
-      }
-
-      const verifiedRootAnalysis = await analyzeSinglePosition(
-        buildDeterministicAnalyzeRequest({
-          fen: currentFen,
-        }),
-      );
-
-      const verifiedAnswer = await resolvePostMoveVerifiedReviewCardAnswer({
-        fen: currentFen,
-        side,
-        rootAnalysis: verifiedRootAnalysis,
-        analyzePosition: (request) => analyzeSinglePosition(request),
-      });
-      const setupMoves = saveReplayFromStart ? currentMoves.map((move) => move.san) : [];
-      const replayFromStart = saveReplayFromStart && setupMoves.length > 0;
-      const moveReviews = replayFromStart ? cardMoveReviewsFromTimeline(timelineReviews, setupMoves.length) : [];
-
-      const response = await fetch('/api/training-deck', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          action: 'add_card',
-          deckId: selectedDeckId,
-          card: {
-            lineName: `${whiteReviewName} vs ${blackReviewName}`,
-            eco: metadata?.eco ?? 'GAME',
-            side,
-            ply: historyIndex,
-            fen: currentFen,
-            answerUci: verifiedAnswer.answerUci,
-            answerSan: verifiedAnswer.answerSan,
-            prompt: `${side === 'white' ? 'White' : 'Black'} to move: find the best response.`,
-            context: currentMoves.length > 0 ? currentMoves.map((move) => move.san).join(' ') : 'Starting position',
-            referenceEvalCp: verifiedAnswer.referenceEvalCp,
-            replayFromStart,
-            initialFen: replayFromStart ? initialFen : null,
-            setupMoves,
-            moveReviews,
-          },
-        }),
-      });
-      const payload = (await response.json()) as { error?: string };
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? 'Unable to save card.');
-      }
-
-      setReviewDeckSaveStatus('Saved');
-      await loadTrainingDeck(selectedDeckId);
-      window.setTimeout(() => setReviewDeckSaveStatus(''), 1200);
-    } catch (error) {
-      setReviewDeckSaveStatus('');
-      setDeckActionError(error instanceof Error ? error.message : 'Unable to save card.');
-    }
-  }
-
   function cancelPendingAnalysisRequests() {
     positionRequestIdRef.current += 1;
     timelineRequestIdRef.current += 1;
@@ -2587,7 +1717,6 @@ export function useLabOrchestrator() {
     setTimelineLoading(false);
     setServerError('');
     setTimelineError('');
-    setActiveDeckCard(null);
     setDeckFeedback(null);
     setDeckFeedbackArrowsVisible(false);
     clearEngineCache();
@@ -2612,13 +1741,7 @@ export function useLabOrchestrator() {
     orientation,
     showArrow,
     reviewIndex,
-    activeDeckCard,
     deckFeedback,
-    deckIndex,
-    trainAllSession,
-    trainAllQueue,
-    trainSessionIndex,
-    trainSessionStats,
     positionAnalysis,
     preMoveAnalyses,
     timelineAnalyses,
@@ -2629,8 +1752,6 @@ export function useLabOrchestrator() {
   const pageClassName = [
     'chess-lab min-h-svh h-svh overflow-hidden p-[18px] text-(--text)',
     'max-[980px]:h-auto max-[980px]:min-h-svh max-[980px]:overflow-auto max-[720px]:p-3',
-    mode === 'train' ? 'chess-lab--train' : '',
-    mode === 'train' && activeDeckCard ? 'chess-lab--train-session max-[720px]:overflow-auto max-[720px]:p-1' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -2769,7 +1890,6 @@ export function useLabOrchestrator() {
     labState: overriddenLabState,
     gameContext,
     linesContext,
-    trainingContext,
     tryMove,
     jumpToIndex,
     jumpToReviewIndex,
@@ -2778,17 +1898,8 @@ export function useLabOrchestrator() {
     highlightMoves,
     clearSelection,
     clearVariation,
-    createTrainingDeck,
-    generateRecentTrainingDeck,
-    renameTrainingDeck,
-    deleteTrainingDeck,
     goToReviewMoment,
     handleGoToReviewMoment,
-    advanceDeckCard,
-    trainDeckFromLibrary,
-    trainAllDecks,
-    finishDeckTrainingSession,
-    loadTrainingDeck,
     selectOpeningTree: handleSelectOpeningTree,
     previewOpeningTreeRoot,
     selectOpeningNode,
@@ -2799,7 +1910,6 @@ export function useLabOrchestrator() {
     openLinesPositionInReview,
     quitLinesSession,
     stopOpeningDrill,
-    importRecentOpeningTrees,
     clearLinesBoardPosition,
     linesForkCoverage,
     linesHasNextLearnBranch,
@@ -2807,7 +1917,6 @@ export function useLabOrchestrator() {
     currentFen,
     currentMoves,
     hasLoadedGame,
-    isTrainCardFinished,
     displayAnalysis,
     reviewMoments,
     activeReviewMoment,
@@ -2821,25 +1930,14 @@ export function useLabOrchestrator() {
     boardScoreLabel,
     whiteAdvantage,
     linesEarlyOpeningConcern,
-    deckOpponentBestSan,
-    reviewSaveMoveSan,
-    deckBusy,
-    deckStats,
-    deckLineMastery,
-    trainSessionCardCurrent,
-    trainSessionCardTotal,
-    nextDeckCard,
-    activeDeckProgress,
     whiteReviewName,
     blackReviewName,
     pageClassName,
     pageStyle,
     applyWorkspaceSnapshot,
     persistReviewWorkspaceSnapshot,
-    persistTrainWorkspaceSnapshot,
     persistLinesWorkspaceSnapshot,
     switchWorkspaceMode,
-    openTrainCreateDeck,
     resetWorkspace,
     cancelPendingAnalysisRequests,
     runTimelineAnalysis,
@@ -2847,10 +1945,6 @@ export function useLabOrchestrator() {
     handleUpload,
     handlePgnPaste,
     loadRecentChessGame,
-    openTrainingProfile,
-    logoutTrainingProfile,
-    saveReviewPositionToDeck,
-    selectSaveDeck,
     fetchRecentChessGames,
     loadOpeningTrees,
     checkpointLoading,
@@ -2858,7 +1952,6 @@ export function useLabOrchestrator() {
     studyPreparing,
     preloadingGameLink,
     recentGamesWithAccuracy,
-    deleteActiveDeckCard,
     // Refs needed by JSX
     boardStageRef,
     evalRailRef,

@@ -125,7 +125,7 @@ export function ProblemsBoard() {
             <Chessboard options={boardOptions} />
             {!problem && (
               <div className="absolute inset-0 flex items-center justify-center bg-[rgba(5,12,9,0.74)] text-sm text-(--text-soft)">
-                {status === 'loading' ? 'Loading problem…' : 'Open Problems to begin'}
+                {status === 'loading' ? 'Loading problem…' : null}
               </div>
             )}
             {promotion && (

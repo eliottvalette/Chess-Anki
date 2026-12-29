@@ -15,7 +15,6 @@ import {
   LINES_LINE_PREVIEW_DELAY_MS,
   LINES_ROOT_PREVIEW_MOVE_DELAY_MS,
   type OpeningTreesPayload,
-  readJsonResponse,
 } from '@/lib/lab-helpers';
 import { appendLinesStudySessionEntry, createLinesStudySessionLog } from '@/lib/lines-study-session-log.ts';
 import { buildLinesStudyTree } from '@/lib/lines-study-tree';
@@ -59,11 +58,7 @@ import {
   resolveRequestedOpeningTrainSide,
   resolveReviewAdvance,
 } from '@/lib/opening-tree';
-import {
-  invalidateOpeningTreesClientCache,
-  requestOpeningTreesJson,
-  type SavedOpeningAttempt,
-} from '@/lib/opening-trees-client';
+import { requestOpeningTreesJson, type SavedOpeningAttempt } from '@/lib/opening-trees-client';
 import type { LabState } from '../useLabState';
 import type { useLinesSession } from './useLinesSession';
 
@@ -710,32 +705,6 @@ export function useLabLines(
     setOpeningTrees,
     setOpeningTreesLoading,
   ]);
-
-  const importRecentOpeningTrees = useCallback(async () => {
-    setOpeningTreeActionLoading(true);
-    setOpeningTreeActionError('');
-
-    try {
-      const response = await fetch('/api/opening-trees', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'import_recent', mode: 'fast', timeClasses: ['bullet', 'blitz'] }),
-      });
-      const payload = await readJsonResponse<OpeningTreesPayload>(response);
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? 'Unable to import opening trees.');
-      }
-
-      invalidateOpeningTreesClientCache();
-      await loadOpeningTrees();
-    } catch (error) {
-      setOpeningTreeActionError(error instanceof Error ? error.message : 'Unable to import opening trees.');
-    } finally {
-      setOpeningTreeActionLoading(false);
-    }
-  }, [loadOpeningTrees, setOpeningTreeActionError, setOpeningTreeActionLoading]);
 
   const activeBranchEdgeIdRef = useRef<string | null>(null);
   const activeLearnBranchRef = useRef<LearnBranchCompletion | null>(null);
@@ -1926,7 +1895,6 @@ export function useLabLines(
     checkpointLoading,
     checkpointError,
     studyPreparing,
-    importRecentOpeningTrees,
     advanceDrillToStep,
     advanceReviewCard,
     startLinesLearn,

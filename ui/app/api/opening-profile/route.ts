@@ -2,20 +2,20 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
 import {
-  createTrainingSessionToken,
-  hashTrainingPassword,
-  hashTrainingSessionToken,
-  normalizeTrainingUsername,
-  parseTrainingSessionCookie,
-  TRAINING_SESSION_COOKIE,
-  verifyTrainingPassword,
-} from '@/lib/training-profile';
+  createOpeningSessionToken,
+  hashOpeningPassword,
+  hashOpeningSessionToken,
+  normalizeOpeningUsername,
+  OPENING_SESSION_COOKIE,
+  parseOpeningSessionCookie,
+  verifyOpeningPassword,
+} from '@/lib/opening-profile';
 import { createAdminClient } from '@/utils/supabase/admin';
 
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 export async function GET() {
-  const profile = await getTrainingProfileFromCookie();
+  const profile = await getOpeningProfileFromCookie();
 
   if (!profile) {
     return NextResponse.json({ profile: null });
@@ -26,7 +26,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { username?: unknown; password?: unknown };
-  const username = normalizeTrainingUsername(body.username);
+  const username = normalizeOpeningUsername(body.username);
   const password = String(body.password ?? '');
 
   if (username.length < 3 || password.length < 4) {
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
   const supabase = createAdminClient();
   const { data: existing, error: readError } = await supabase
-    .from('training_profiles')
+    .from('opening_profiles')
     .select('id,username,password_hash')
     .eq('username', username)
     .maybeSingle();
@@ -47,13 +47,13 @@ export async function POST(request: Request) {
   let profile = existing;
 
   if (profile) {
-    if (!verifyTrainingPassword(password, String(profile.password_hash))) {
-      return NextResponse.json({ error: 'Wrong training password.' }, { status: 401 });
+    if (!verifyOpeningPassword(password, String(profile.password_hash))) {
+      return NextResponse.json({ error: 'Wrong opening password.' }, { status: 401 });
     }
   } else {
     const { data: created, error: createError } = await supabase
-      .from('training_profiles')
-      .insert({ username, password_hash: hashTrainingPassword(password) })
+      .from('opening_profiles')
+      .insert({ username, password_hash: hashOpeningPassword(password) })
       .select('id,username,password_hash')
       .single();
 
@@ -64,10 +64,10 @@ export async function POST(request: Request) {
     profile = created;
   }
 
-  const token = createTrainingSessionToken();
-  const tokenHash = hashTrainingSessionToken(token);
+  const token = createOpeningSessionToken();
+  const tokenHash = hashOpeningSessionToken(token);
   const { error: sessionError } = await supabase
-    .from('training_profiles')
+    .from('opening_profiles')
     .update({ session_token_hash: tokenHash, session_created_at: new Date().toISOString() })
     .eq('id', profile.id);
 
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   }
 
   const response = NextResponse.json({ profile: { id: profile.id, username: profile.username } });
-  response.cookies.set(TRAINING_SESSION_COOKIE, `${profile.id}.${token}`, {
+  response.cookies.set(OPENING_SESSION_COOKIE, `${profile.id}.${token}`, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
@@ -89,13 +89,13 @@ export async function POST(request: Request) {
 
 export async function DELETE() {
   const cookieStore = await cookies();
-  cookieStore.delete(TRAINING_SESSION_COOKIE);
+  cookieStore.delete(OPENING_SESSION_COOKIE);
   return NextResponse.json({ profile: null });
 }
 
-async function getTrainingProfileFromCookie() {
+async function getOpeningProfileFromCookie() {
   const cookieStore = await cookies();
-  const parsed = parseTrainingSessionCookie(cookieStore.get(TRAINING_SESSION_COOKIE)?.value);
+  const parsed = parseOpeningSessionCookie(cookieStore.get(OPENING_SESSION_COOKIE)?.value);
 
   if (!parsed) {
     return null;
@@ -103,14 +103,15 @@ async function getTrainingProfileFromCookie() {
 
   const supabase = createAdminClient();
   const { data, error } = await supabase
-    .from('training_profiles')
+    .from('opening_profiles')
     .select('id,username,session_token_hash')
     .eq('id', parsed.profileId)
     .maybeSingle();
 
-  if (error || !data?.session_token_hash) {
+  if (error) throw new Error(`Unable to load opening profile: ${error.message}`);
+  if (!data?.session_token_hash) {
     return null;
   }
 
-  return hashTrainingSessionToken(parsed.token) === data.session_token_hash ? data : null;
+  return hashOpeningSessionToken(parsed.token) === data.session_token_hash ? data : null;
 }

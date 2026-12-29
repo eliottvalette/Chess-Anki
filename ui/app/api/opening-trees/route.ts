@@ -19,7 +19,7 @@ import {
   projectCatalogSubgraph,
   projectTreeFromFenKey,
 } from '@/lib/opening-graph';
-
+import { hashOpeningSessionToken, OPENING_SESSION_COOKIE, parseOpeningSessionCookie } from '@/lib/opening-profile';
 import {
   chooseWeightedOpponentEdge,
   DEFAULT_OPENING_TARGET_DEPTH,
@@ -41,7 +41,6 @@ import {
 } from '@/lib/opening-tree';
 import {
   buildFreshOpeningForest,
-  buildInputsFromRows,
   forestToUpsertRows,
   listNodesNeedingEnrichment,
   mergeIncrementalOpeningForest,
@@ -49,7 +48,6 @@ import {
   type OpeningTreeImportResult,
 } from '@/lib/opening-tree-import';
 import { getStockfishSession } from '@/lib/stockfish-session';
-import { hashTrainingSessionToken, parseTrainingSessionCookie, TRAINING_SESSION_COOKIE } from '@/lib/training-profile';
 import { createAdminClient } from '@/utils/supabase/admin';
 
 const CATALOG_SELECT =
@@ -58,22 +56,17 @@ const NODE_SELECT =
   'id,graph_id,fen,fen_key,ply,side_to_move,train_side,best_uci,best_san,eval_cp,recent_games,card_count,win_count,loss_count,draw_count';
 const EDGE_SELECT =
   'id,graph_id,from_node_id,to_node_id,uci,san,move_by,source,recent_count,card_count,masters_games,priority,is_engine_best';
-const _CARD_SELECT = 'id,line_name,eco,side,answer_san,context,setup_moves,source_type,score_swing_cp';
 const MAX_ENGINE_IMPORT_NODES = 120;
 const MAX_LICHESS_IMPORT_NODES = 80;
 const CHESSCOM_ARCHIVE_SCAN_TIMEOUT_MS = 40_000;
 const RECENT_OPENING_GAME_COUNT = 100;
 const openingGraphCache = new AsyncTtlCache<string, OpeningGraphDraft[]>({ maxEntries: 4, ttlMs: 60_000 });
-const openingCheckpointGamesCache = new AsyncTtlCache<string, OpeningTreeBuildInput[]>({
-  maxEntries: 4,
-  ttlMs: 60_000,
-});
 const recentOpeningGraphCache = new AsyncTtlCache<string, RecentOpeningForest>({
   maxEntries: 8,
   ttlMs: 300_000,
 });
 const openingProgressCache = new AsyncTtlCache<string, Map<string, ProgressEntry>>({ maxEntries: 4, ttlMs: 1_000 });
-const openingProfileCache = new AsyncTtlCache<string, TrainingProfileCookie | null>({
+const openingProfileCache = new AsyncTtlCache<string, OpeningProfileCookie | null>({
   maxEntries: 8,
   ttlMs: 30_000,
 });
@@ -129,7 +122,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const profile = await getTrainingProfileFromCookie();
+  const profile = await getOpeningProfileFromCookie();
 
   if (!profile) {
     return NextResponse.json({ error: 'No training profile.' }, { status: 401 });
@@ -173,9 +166,7 @@ export async function GET(request: Request) {
 
     if (browsePly != null && url.searchParams.get('checkpoint20') === 'true') {
       const { graphs } = await loadOwnerGraphForest(supabase, profile.id);
-      const games = graphs.length
-        ? await loadOpeningCheckpointGames(supabase, profile.id, chesscomUsername || profile.username)
-        : (await loadRecentOpeningForest(profile, chesscomUsername)).games;
+      const games = (await loadRecentOpeningForest(profile, chesscomUsername)).games;
       return NextResponse.json(getOpeningCheckpoints(games, graphs, browsePly));
     }
 
@@ -191,7 +182,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const profile = await getTrainingProfileFromCookie();
+  const profile = await getOpeningProfileFromCookie();
 
   if (!profile) {
     return NextResponse.json({ error: 'No training profile.' }, { status: 401 });
@@ -229,7 +220,7 @@ export async function POST(request: Request) {
 }
 
 async function importRecentOpeningTrees(
-  profile: TrainingProfileCookie,
+  profile: OpeningProfileCookie,
   options: {
     mode: OpeningBuildMode;
     timeClasses: string[];
@@ -245,8 +236,7 @@ async function importRecentOpeningTrees(
       ? resolveTargetDepthForBuildMode('extend_depth', currentTargetDepth)
       : resolveTargetDepthForBuildMode(options.mode, currentTargetDepth);
   const { inputs, processedIds, skippedGames } = await loadDeltaInputs(
-    supabase,
-    profile.id,
+    profile,
     buildState?.processed_game_ids ?? [],
     options,
   );
@@ -368,54 +358,41 @@ async function saveBuildState(
 }
 
 async function loadDeltaInputs(
-  supabase: ReturnType<typeof createAdminClient>,
-  profileId: string,
+  profile: OpeningProfileCookie,
   processedGameIds: string[],
-  options: { maxGames: number | null },
+  options: { maxGames: number | null; timeClasses: string[] },
 ) {
-  const { data: decks, error: deckError } = await supabase
-    .from('decks')
-    .select('id')
-    .eq('is_active', true)
-    .eq('owner_profile_id', profileId);
-
-  if (deckError) {
-    throw new Error(deckError.message);
+  if (
+    options.maxGames !== null &&
+    (!Number.isInteger(options.maxGames) || options.maxGames < 1 || options.maxGames > 500)
+  ) {
+    throw new Error('maxGames must be an integer from 1 to 500.');
   }
-
-  const deckIds = (decks ?? []).map((deck) => String(deck.id));
-
-  if (deckIds.length === 0) {
-    return { inputs: [] as OpeningTreeBuildInput[], processedIds: [] as string[], skippedGames: 0 };
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(new Error('Chess.com archive scan timed out.')),
+    CHESSCOM_ARCHIVE_SCAN_TIMEOUT_MS,
+  );
+  let games: RawChessComGame[];
+  try {
+    games = await fetchRecentGamesAcrossTimeClasses({
+      username: profile.username,
+      timeClasses: options.timeClasses as ('bullet' | 'blitz' | 'rapid')[],
+      count: options.maxGames ?? RECENT_OPENING_GAME_COUNT,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
   }
-
-  const [{ data: lines, error: linesError }, { data: cards, error: cardsError }] = await Promise.all([
-    supabase.from('opening_lines').select('id,name,side,moves,outcome').in('deck_id', deckIds),
-    supabase
-      .from('deck_cards')
-      .select('id,line_name,eco,side,answer_san,context,setup_moves,source_type,score_swing_cp')
-      .in('deck_id', deckIds),
-  ]);
-
-  if (linesError) {
-    throw new Error(linesError.message);
-  }
-
-  if (cardsError) {
-    throw new Error(cardsError.message);
-  }
-
+  const availableInputs = buildRecentGameOpeningInputs(profile.username, games);
   const processedSet = new Set(processedGameIds);
-  const freshLines = (lines ?? []).filter((line) => !processedSet.has(String(line.id)));
-  const freshCards = (cards ?? []).filter((card) => !processedSet.has(String(card.id)));
-  const boundedLines = options.maxGames == null ? freshLines : freshLines.slice(0, Math.max(0, options.maxGames));
-  const inputs = buildInputsFromRows(boundedLines, freshCards);
-  const processedIds = [...boundedLines.map((line) => String(line.id)), ...freshCards.map((card) => String(card.id))];
+  const inputs = availableInputs.filter((input) => !processedSet.has(input.id));
+  const processedIds = inputs.map((input) => input.id);
 
   return {
     inputs,
     processedIds,
-    skippedGames: (lines?.length ?? 0) - freshLines.length,
+    skippedGames: availableInputs.length - inputs.length,
   };
 }
 
@@ -468,8 +445,10 @@ function parseTimeClasses(value: unknown) {
   if (!Array.isArray(value)) {
     return ['bullet', 'blitz'];
   }
-
-  return value.map((item) => String(item));
+  if (value.length === 0 || value.some((item) => item !== 'bullet' && item !== 'blitz' && item !== 'rapid')) {
+    throw new Error('timeClasses must contain bullet, blitz, or rapid.');
+  }
+  return [...new Set(value as string[])];
 }
 
 function parseOpeningSide(value: unknown): OpeningSide | null {
@@ -489,7 +468,7 @@ function parseRootUciParam(value: string | null): string[] | null {
   return ucis.length > 0 ? ucis : null;
 }
 
-async function recordAttempt(profile: TrainingProfileCookie, body: Record<string, unknown>) {
+async function recordAttempt(profile: OpeningProfileCookie, body: Record<string, unknown>) {
   const nodeId = String(body.nodeId ?? '');
   const correct = Boolean(body.correct);
   const attemptId = String(body.attemptId ?? crypto.randomUUID());
@@ -519,7 +498,7 @@ async function recordAttempt(profile: TrainingProfileCookie, body: Record<string
   return NextResponse.json({ nodeId, masteryScore, applied: result.applied });
 }
 
-async function chooseNextStep(profile: TrainingProfileCookie, body: Record<string, unknown>) {
+async function chooseNextStep(profile: OpeningProfileCookie, body: Record<string, unknown>) {
   const treeId = String(body.treeId ?? '');
   const nodeId = String(body.nodeId ?? '');
 
@@ -603,7 +582,6 @@ async function upsertForestDraft(
   }
 
   openingGraphCache.invalidate(profileId);
-  openingCheckpointGamesCache.invalidate(profileId);
 }
 
 function asTreeDraft(graph: OpeningGraphDraft): OpeningTreeDraft {
@@ -742,7 +720,7 @@ async function enrichLichessBookMovesForNodes(
   }
 }
 
-async function enrichOpponentBookMoves(profile: TrainingProfileCookie) {
+async function enrichOpponentBookMoves(profile: OpeningProfileCookie) {
   const supabase = createAdminClient();
   const bundles = await loadExistingGraphBundles(supabase, profile.id);
 
@@ -840,7 +818,7 @@ function getOpeningCheckpoints(
 }
 
 async function loadRecentOpeningForest(
-  profile: TrainingProfileCookie | null,
+  profile: OpeningProfileCookie | null,
   chesscomUsername: string,
 ): Promise<RecentOpeningForest> {
   const username = chesscomUsername.trim().toLowerCase() || profile?.username.toLowerCase() || '';
@@ -881,7 +859,7 @@ async function loadRecentOpeningForest(
 }
 
 function buildRecentGameOpeningInputs(username: string, games: RawChessComGame[]): OpeningTreeBuildInput[] {
-  return games.flatMap((game, index) => {
+  return games.flatMap((game) => {
     const moves = parsePgnSanMoves(game.pgn);
     const trainSide = resolveRecentGameTrainSide(game, username);
 
@@ -893,7 +871,7 @@ function buildRecentGameOpeningInputs(username: string, games: RawChessComGame[]
 
     return [
       {
-        id: `recent-lines-${game.time_class}-${shortHash(`${game.url ?? ''}:${game.end_time ?? ''}:${index}`)}`,
+        id: `recent-lines-${game.time_class}-${shortHash(`${game.url ?? ''}:${game.end_time ?? ''}:${game.pgn ?? ''}`)}`,
         name: moves.slice(0, 8).join(' ') || 'Opening',
         trainSide,
         moves,
@@ -935,7 +913,7 @@ function resolveRecentGameTrainSide(game: RawChessComGame, username: string): Op
 
 async function fetchRecentDynamicTreeSummaries(
   supabase: ReturnType<typeof createAdminClient>,
-  profile: TrainingProfileCookie,
+  profile: OpeningProfileCookie,
   browsePly: number,
   chesscomUsername: string,
 ): Promise<OpeningTreeSummary[]> {
@@ -980,44 +958,6 @@ async function fetchRecentDynamicTreeSummaries(
   return buildRecentDynamicBrowseSummaries(graphs, browsePly, progressMap, totalGames);
 }
 
-async function loadOpeningCheckpointGames(
-  supabase: ReturnType<typeof createAdminClient>,
-  profileId: string,
-  username: string,
-) {
-  const { value } = await openingCheckpointGamesCache.get(profileId, async () => {
-    const { data: decks, error } = await supabase
-      .from('decks')
-      .select('id')
-      .eq('owner_profile_id', profileId)
-      .eq('is_active', true);
-    if (error) throw new Error(error.message);
-    if (!decks?.length) return [];
-
-    const rows = await fetchAllRows(supabase, 'opening_lines', 'id,name,side,moves', (query) =>
-      query.in(
-        'deck_id',
-        decks.map((deck) => String(deck.id)),
-      ),
-    );
-    return buildInputsFromRows(
-      rows.filter((row) => /^recent-.+-\d+$/.test(String(row.id))),
-      [],
-    );
-  });
-  const prefix = `recent-${username.toLowerCase()}-`;
-  // The recent-deck builder stores the opponent's color in opening_lines.side.
-  return value
-    .filter((game) => game.id.startsWith(prefix))
-    .map(
-      (game) =>
-        ({
-          ...game,
-          trainSide: game.trainSide === 'white' ? 'black' : 'white',
-        }) satisfies OpeningTreeBuildInput,
-    );
-}
-
 async function fetchProjectedTreeAtFenKey(
   supabase: ReturnType<typeof createAdminClient>,
   profileId: string,
@@ -1058,7 +998,7 @@ async function fetchTreeSummaries(
 
 async function fetchTreeDetail(
   supabase: ReturnType<typeof createAdminClient>,
-  profile: TrainingProfileCookie,
+  profile: OpeningProfileCookie,
   treeId: string,
   options: {
     browsePly?: number | null;
@@ -1136,7 +1076,7 @@ async function fetchTreeDetail(
 
 async function fetchPersistedTreeDetailByRoot(
   supabase: ReturnType<typeof createAdminClient>,
-  profile: TrainingProfileCookie,
+  profile: OpeningProfileCookie,
   browsePly: number,
   trainSide: OpeningSide,
   rootUci: string[],
@@ -1201,7 +1141,7 @@ function firstMoveUciForLibrary(library: OpeningLibrary): string | null {
 
 async function fetchPersistedTreeDetail(
   supabase: ReturnType<typeof createAdminClient>,
-  profile: TrainingProfileCookie,
+  profile: OpeningProfileCookie,
   treeId: string,
 ): Promise<OpeningTreeDetail | null> {
   const { data: catalogRow, error } = await supabase
@@ -1337,60 +1277,13 @@ function summarizeCatalog(catalog: Record<string, unknown>): OpeningTreeSummary 
   };
 }
 
-function _buildInputsFromRows(
-  lines: Record<string, unknown>[],
-  cards: Record<string, unknown>[],
-): OpeningTreeBuildInput[] {
-  const lineInputs = lines.flatMap((line) => {
-    const moves = toStringArray(line.moves);
-
-    if (moves.length === 0) {
-      return [];
-    }
-
-    return [
-      {
-        id: String(line.id),
-        name: String(line.name ?? 'Opening'),
-        trainSide: (line.side === 'black' ? 'black' : 'white') as 'white' | 'black',
-        moves,
-        source: 'recent_game' as const,
-        count: 1,
-      },
-    ];
-  });
-  const cardInputs = cards.flatMap((card) => {
-    const setupMoves = toStringArray(card.setup_moves);
-    const answerSan = String(card.answer_san ?? '');
-    const moves = [...setupMoves, answerSan].filter(Boolean);
-
-    if (moves.length === 0) {
-      return [];
-    }
-
-    return [
-      {
-        id: String(card.id),
-        name: String(card.line_name ?? 'Opening'),
-        trainSide: (card.side === 'black' ? 'black' : 'white') as 'white' | 'black',
-        moves,
-        source: 'card' as const,
-        count: 1,
-        scoreSwingCp: card.score_swing_cp == null ? null : Number(card.score_swing_cp),
-      },
-    ];
-  });
-
-  return [...lineInputs, ...cardInputs];
-}
-
 type OpeningTablePagedQuery = ReturnType<
   ReturnType<ReturnType<ReturnType<typeof createAdminClient>['from']>['select']>['range']
 >;
 
 async function fetchAllRows<T extends Record<string, unknown>>(
   supabase: ReturnType<typeof createAdminClient>,
-  table: 'opening_nodes' | 'opening_edges' | 'opening_lines',
+  table: 'opening_nodes' | 'opening_edges',
   select: string,
   applyFilter: (query: OpeningTablePagedQuery) => OpeningTablePagedQuery,
 ) {
@@ -1486,25 +1379,26 @@ async function fetchProgressCached(supabase: ReturnType<typeof createAdminClient
   return result.value;
 }
 
-async function getTrainingProfileFromCookie(): Promise<TrainingProfileCookie | null> {
+async function getOpeningProfileFromCookie(): Promise<OpeningProfileCookie | null> {
   const cookieStore = await cookies();
-  const parsed = parseTrainingSessionCookie(cookieStore.get(TRAINING_SESSION_COOKIE)?.value);
+  const parsed = parseOpeningSessionCookie(cookieStore.get(OPENING_SESSION_COOKIE)?.value);
 
   if (!parsed) {
     return null;
   }
 
-  const tokenHash = hashTrainingSessionToken(parsed.token);
+  const tokenHash = hashOpeningSessionToken(parsed.token);
   const cacheKey = `${parsed.profileId}:${tokenHash}`;
   const result = await openingProfileCache.get(cacheKey, async () => {
     const supabase = createAdminClient();
     const { data, error } = await supabase
-      .from('training_profiles')
+      .from('opening_profiles')
       .select('id,username,session_token_hash')
       .eq('id', parsed.profileId)
       .maybeSingle();
 
-    if (error || !data?.session_token_hash || tokenHash !== data.session_token_hash) {
+    if (error) throw new Error(`Unable to load opening profile: ${error.message}`);
+    if (!data?.session_token_hash || tokenHash !== data.session_token_hash) {
       return null;
     }
 
@@ -1542,17 +1436,6 @@ function moveSanFromFen(fen: string, uci: string) {
   }
 }
 
-function _shortHash(value: string) {
-  let hash = 2166136261;
-
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  return Math.abs(hash).toString(16).padStart(8, '0');
-}
-
 type ProgressEntry = {
   seenCount: number;
   correctCount: number;
@@ -1560,7 +1443,7 @@ type ProgressEntry = {
   masteryScore: number;
 };
 
-type TrainingProfileCookie = {
+type OpeningProfileCookie = {
   id: string;
   username: string;
   session_token_hash: string;

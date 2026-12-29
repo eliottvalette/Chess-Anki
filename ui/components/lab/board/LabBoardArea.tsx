@@ -39,7 +39,6 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
     boardArrows,
     runTimelineAnalysis,
     resetWorkspace,
-    isTrainCardFinished,
   } = useLab();
 
   const isBlackOrientation = labState.orientation === 'black';
@@ -170,17 +169,10 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
           <button
             className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(168,216,160,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.06)] hover:text-[--accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             onClick={() => labState.setShowArrow((value) => !value)}
-            disabled={Boolean(labState.activeDeckCard && !isTrainCardFinished)}
-            title={
-              labState.activeDeckCard && !isTrainCardFinished
-                ? 'Best arrow hidden during deck review'
-                : labState.showArrow
-                  ? 'Hide best arrow'
-                  : 'Show best arrow'
-            }
+            title={labState.showArrow ? 'Hide best arrow' : 'Show best arrow'}
             type="button"
           >
-            <ArrowIcon off={!labState.showArrow || Boolean(labState.activeDeckCard && !isTrainCardFinished)} />
+            <ArrowIcon off={!labState.showArrow} />
           </button>
           <button
             className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(168,216,160,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.06)] hover:text-[--accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"

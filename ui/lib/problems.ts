@@ -4,46 +4,21 @@ export const PROBLEM_DIFFICULTIES = ['easiest', 'easier', 'normal', 'harder', 'h
 export type ProblemDifficulty = (typeof PROBLEM_DIFFICULTIES)[number];
 
 export const PROBLEM_THEMES = [
-  { id: 'mix', label: 'All themes', group: 'All', description: 'A mix of tactical ideas' },
-  { id: 'fork', label: 'Fork', group: 'Tactics', description: 'Attack two or more pieces at once' },
-  { id: 'pin', label: 'Pin', group: 'Tactics', description: 'Restrict a piece by attacking what is behind it' },
-  { id: 'skewer', label: 'Skewer', group: 'Tactics', description: 'Attack a valuable piece to expose another' },
-  {
-    id: 'discoveredAttack',
-    label: 'Discovered attack',
-    group: 'Tactics',
-    description: 'Move one piece to reveal another attack',
-  },
-  { id: 'deflection', label: 'Deflection', group: 'Tactics', description: 'Draw a defender away from its duty' },
-  { id: 'attraction', label: 'Attraction', group: 'Tactics', description: 'Lure a piece to a vulnerable square' },
-  { id: 'clearance', label: 'Clearance', group: 'Tactics', description: 'Clear a square or line for another piece' },
-  {
-    id: 'removeTheDefender',
-    label: 'Remove the defender',
-    group: 'Tactics',
-    description: 'Eliminate a key defending piece',
-  },
-  {
-    id: 'sacrifice',
-    label: 'Sacrifice',
-    group: 'Tactics',
-    description: 'Give material to gain a stronger continuation',
-  },
-  { id: 'mateIn1', label: 'Mate in 1', group: 'Mate', description: 'Find the immediate checkmate' },
-  { id: 'mateIn2', label: 'Mate in 2', group: 'Mate', description: 'Find a forced checkmate in two moves' },
-  {
-    id: 'backRankMate',
-    label: 'Back rank mate',
-    group: 'Mate',
-    description: 'Checkmate a king trapped on its back rank',
-  },
-  { id: 'endgame', label: 'Endgame', group: 'Game phase', description: 'Convert or defend a late position' },
-  {
-    id: 'middlegame',
-    label: 'Middlegame',
-    group: 'Game phase',
-    description: 'Find the best continuation in the middlegame',
-  },
+  { id: 'mix', label: 'All themes', group: 'All' },
+  { id: 'fork', label: 'Fork', group: 'Tactics' },
+  { id: 'pin', label: 'Pin', group: 'Tactics' },
+  { id: 'skewer', label: 'Skewer', group: 'Tactics' },
+  { id: 'discoveredAttack', label: 'Discovered attack', group: 'Tactics' },
+  { id: 'deflection', label: 'Deflection', group: 'Tactics' },
+  { id: 'attraction', label: 'Attraction', group: 'Tactics' },
+  { id: 'clearance', label: 'Clearance', group: 'Tactics' },
+  { id: 'removeTheDefender', label: 'Remove the defender', group: 'Tactics' },
+  { id: 'sacrifice', label: 'Sacrifice', group: 'Tactics' },
+  { id: 'mateIn1', label: 'Mate in 1', group: 'Mate' },
+  { id: 'mateIn2', label: 'Mate in 2', group: 'Mate' },
+  { id: 'backRankMate', label: 'Back rank mate', group: 'Mate' },
+  { id: 'endgame', label: 'Endgame', group: 'Game phase' },
+  { id: 'middlegame', label: 'Middlegame', group: 'Game phase' },
 ] as const;
 
 export type ProblemThemeFilter = (typeof PROBLEM_THEMES)[number]['id'];
@@ -217,6 +192,8 @@ export function readProblemStats(raw: string | null): ProblemStats {
   if (
     data.version !== 1 ||
     !isNonnegativeInteger(data.rating) ||
+    Number(data.rating) < 100 ||
+    Number(data.rating) > 3000 ||
     !isNonnegativeInteger(data.points) ||
     !isNonnegativeInteger(data.attempted) ||
     !isNonnegativeInteger(data.solved) ||
@@ -224,10 +201,13 @@ export function readProblemStats(raw: string | null): ProblemStats {
     !isNonnegativeInteger(data.bestStreak) ||
     Number(data.solved) > Number(data.attempted) ||
     Number(data.streak) > Number(data.solved) ||
+    Number(data.bestStreak) < Number(data.streak) ||
     !data.themes ||
     typeof data.themes !== 'object' ||
+    Array.isArray(data.themes) ||
     !Array.isArray(data.recent) ||
-    data.recent.length > MAX_RECENT_ATTEMPTS
+    data.recent.length > MAX_RECENT_ATTEMPTS ||
+    data.recent.length > Number(data.attempted)
   ) {
     throw new Error('Saved problem progress has an unsupported format.');
   }
@@ -240,7 +220,9 @@ export function readProblemStats(raw: string | null): ProblemStats {
       !isNonnegativeInteger(theme.solved) ||
       !isNonnegativeInteger(theme.totalResponseMs) ||
       !isNonnegativeInteger(theme.points) ||
-      Number(theme.solved) > Number(theme.attempts)
+      Number(theme.solved) > Number(theme.attempts) ||
+      Number(theme.attempts) > Number(data.attempted) ||
+      Number(theme.solved) > Number(data.solved)
     ) {
       throw new Error(`Saved problem progress has invalid statistics for ${name || 'a theme'}.`);
     }

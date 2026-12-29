@@ -46,6 +46,18 @@ function useProblemsController(active: boolean) {
 
   useEffect(() => {
     try {
+      for (const key of [
+        'chess_training_user',
+        'chess_training_pass',
+        'chess_training_progress',
+        'chess_last_training_deck',
+      ]) {
+        localStorage.removeItem(key);
+      }
+      for (const name of ['chess_training_user', 'chess_training_pass']) {
+        // biome-ignore lint/suspicious/noDocumentCookie: removes obsolete Train preferences
+        document.cookie = `${name}=; path=/; max-age=0; samesite=lax`;
+      }
       const saved = readProblemStats(localStorage.getItem(PROBLEM_STORAGE_KEY));
       statsRef.current = saved;
       setStats(saved);
@@ -145,8 +157,7 @@ function useProblemsController(active: boolean) {
   );
 
   const loadNext = useCallback(async () => {
-    if (!storageReady) return;
-    requestRef.current?.abort();
+    if (!storageReady || requestRef.current) return;
     stopOpponent();
     lockedRef.current = true;
     const request = new AbortController();

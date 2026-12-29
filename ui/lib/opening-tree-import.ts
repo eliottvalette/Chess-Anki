@@ -31,61 +31,6 @@ export type OpeningTreeImportResult = {
   catalogs: number;
 };
 
-export function buildInputsFromRows(
-  lines: Record<string, unknown>[],
-  cards: Record<string, unknown>[],
-): OpeningTreeBuildInput[] {
-  const lineInputs = lines.flatMap((line) => {
-    const moves = Array.isArray(line.moves) ? line.moves.map(String) : [];
-
-    if (moves.length === 0) {
-      return [];
-    }
-
-    const rawOutcome = line.outcome;
-    const outcome: OpeningTreeBuildInput['outcome'] =
-      rawOutcome === 'win' || rawOutcome === 'loss' || rawOutcome === 'draw' || rawOutcome === 'unknown'
-        ? rawOutcome
-        : 'unknown';
-
-    return [
-      {
-        id: String(line.id),
-        name: String(line.name ?? 'Opening'),
-        trainSide: (line.side === 'black' ? 'black' : 'white') as 'white' | 'black',
-        moves,
-        source: 'recent_game' as const,
-        count: 1,
-        outcome,
-      },
-    ];
-  });
-
-  const cardInputs = cards.flatMap((card) => {
-    const setupMoves = Array.isArray(card.setup_moves) ? card.setup_moves.map(String) : [];
-    const answerSan = String(card.answer_san ?? '');
-    const moves = [...setupMoves, answerSan].filter(Boolean);
-
-    if (moves.length === 0) {
-      return [];
-    }
-
-    return [
-      {
-        id: String(card.id),
-        name: String(card.line_name ?? 'Opening'),
-        trainSide: (card.side === 'black' ? 'black' : 'white') as 'white' | 'black',
-        moves,
-        source: 'card' as const,
-        count: 1,
-        scoreSwingCp: card.score_swing_cp == null ? null : Number(card.score_swing_cp),
-      },
-    ];
-  });
-
-  return [...lineInputs, ...cardInputs];
-}
-
 export function buildFreshOpeningForest(
   inputs: OpeningTreeBuildInput[],
   options: { ownerProfileId: string; targetDepth: number; catalogPly?: number },

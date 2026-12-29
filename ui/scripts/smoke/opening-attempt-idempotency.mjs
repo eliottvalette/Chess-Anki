@@ -16,7 +16,7 @@ try {
 
   const sample = await client.query(`
     select profile.id as profile_id, node.id as node_id
-    from public.training_profiles as profile
+    from public.opening_profiles as profile
     cross join lateral (select id from public.opening_nodes order by id limit 1) as node
     order by profile.id
     limit 1
