@@ -91,6 +91,7 @@ function OpeningTreeGraphAutoFollow({
   return null;
 }
 
+import { PanelActionButton, PanelProgressBar } from '@/components/lab/sidebar/PanelControls';
 import type { AnalysisLine, AnalysisResult } from '@/lib/analysis-types';
 import {
   buildGameReview,
@@ -447,13 +448,9 @@ export const LinesPanel = memo(function LinesPanel({
               autoComplete="off"
               spellCheck={false}
             />
-            <button
-              className="min-h-[40px] w-full rounded-[6px] bg-(--accent) px-3 text-[13px] font-medium text-[rgba(5,12,9,0.94)] disabled:opacity-50"
-              disabled={!chesscomUsername.trim() || loading}
-              type="submit"
-            >
+            <PanelActionButton disabled={!chesscomUsername.trim() || loading} type="submit" variant="primary">
               {loading ? 'Loading' : 'Fetch lines'}
-            </button>
+            </PanelActionButton>
           </form>
           {loadingKind ? (
             <LinesLoadingIndicator
@@ -571,13 +568,9 @@ export const LinesPanel = memo(function LinesPanel({
       {activeTree ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
           <div className="flex w-full shrink-0 items-stretch gap-2">
-            <button
-              className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-[rgba(225,120,120,0.07)] px-3 text-[13px] font-normal text-[#E17878] transition-[background-color,color] duration-150 hover:bg-[rgba(225,120,120,0.12)] disabled:cursor-not-allowed disabled:opacity-50 w-full min-w-0 self-stretch"
-              onClick={() => (inSession ? onQuitSession() : onSelectTree(''))}
-              type="button"
-            >
+            <PanelActionButton onClick={() => (inSession ? onQuitSession() : onSelectTree(''))} variant="danger">
               {inSession ? 'Quit' : 'Back'}
-            </button>
+            </PanelActionButton>
           </div>
           {!inSession ? (
             <div className="flex shrink-0 flex-col gap-2">
@@ -1075,9 +1068,6 @@ function buildOpeningTreeGraphEdges(
     });
 }
 
-const reviewNavigationClass =
-  'box-border flex min-h-[40px] w-full min-w-0 items-center justify-center self-stretch rounded-[6px] border px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-
 export function ReviewPanel({
   activeReviewMoment,
   metadata,
@@ -1197,13 +1187,9 @@ export function ReviewPanel({
   return (
     <div className="min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)] gap-[10px]">
       <section className="min-h-0 flex-[0_0_auto]">
-        <button
-          className={`${reviewNavigationClass} border-[rgba(255,141,145,0.2)] bg-[rgba(255,141,145,0.04)] text-(--danger) hover:bg-[rgba(255,141,145,0.08)]`}
-          onClick={onBack}
-          type="button"
-        >
+        <PanelActionButton onClick={onBack} variant="danger">
           Back
-        </button>
+        </PanelActionButton>
       </section>
       <GameReviewPanel {...reviewPanelProps} hasLoadedGame={true} />
     </div>
@@ -1663,13 +1649,9 @@ export function GameReviewPanel({
             <ReviewAdvancedStats reviews={timelineReviews} />
           </section>
         </div>
-        <button
-          className={`${reviewNavigationClass} border-(--accent)/25 bg-(--accent)/5 text-(--accent) hover:bg-(--accent)/12`}
-          type="button"
-          onClick={() => setShowMoves(true)}
-        >
+        <PanelActionButton onClick={() => setShowMoves(true)} variant="accent">
           Move by Move
-        </button>
+        </PanelActionButton>
       </section>
     );
   }
@@ -2012,12 +1994,7 @@ function ReviewTimelineStrip({
             <span>Deep analysis</span>
             <strong>{formatTimelineProgress(progressValue)}</strong>
           </div>
-          <div className="relative h-[8px] overflow-hidden rounded-[999px] bg-[rgba(245,242,232,0.12)]">
-            <span
-              className="absolute inset-0 origin-left rounded-[inherit] bg-[linear-gradient(90deg,#e65d55_0%,#f09a45_48%)] shadow-[0_0_18px_rgba(240,154,69,0.34)] transition-transform duration-200 ease-out will-change-transform"
-              style={{ transform: `scaleX(${progressValue / 100})` }}
-            />
-          </div>
+          <PanelProgressBar label="Analysis progress" value={progressValue} variant="analysis" />
         </div>
       ) : null}
       {!timelineLoading && timelineAnalysesLength === 0 ? (

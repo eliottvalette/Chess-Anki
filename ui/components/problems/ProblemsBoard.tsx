@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BoardPlayerBar } from '@/components/lab/board/BoardPlayerBar';
 import { FlipIcon } from '@/components/lab/lab-icons';
+import { PanelActionButton } from '@/components/lab/sidebar/PanelControls';
 import { getLegalMoveSquareStyles } from '@/lib/board-move-highlights';
 import type { BoardPlayerSummary } from '@/lib/lab-helpers';
 import { useProblems } from './ProblemsContext';
@@ -159,13 +160,9 @@ export function ProblemsBoard() {
                       </button>
                     ))}
                   </div>
-                  <button
-                    className="mt-3 w-full text-xs text-(--text-soft) hover:text-(--text)"
-                    onClick={() => setPromotion(null)}
-                    type="button"
-                  >
-                    Cancel
-                  </button>
+                  <div className="mt-3">
+                    <PanelActionButton onClick={() => setPromotion(null)}>Cancel</PanelActionButton>
+                  </div>
                 </div>
               </div>
             )}

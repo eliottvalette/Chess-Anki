@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { getProblemThemeLabel, PROBLEM_THEMES } from '@/lib/problems';
+import { PanelActionButton, PanelProgressBar } from '@/components/lab/sidebar/PanelControls';
+import { getProblemThemeLabel } from '@/lib/problems';
 import { useProblems } from './ProblemsContext';
 
 function formatSeconds(ms: number) {
@@ -14,8 +15,6 @@ export function ProblemsPanel() {
     storageReady,
     storageError,
     resetSavedProgress,
-    theme,
-    setTheme,
     problem,
     status,
     error,
@@ -30,11 +29,16 @@ export function ProblemsPanel() {
     showSolution,
   } = useProblems();
   const finished = status === 'solved' || status === 'failed';
+  const solvedPercent = stats.attempted > 0 ? (stats.solved / stats.attempted) * 100 : 0;
+  const totalMoves = problem ? Math.ceil(problem.solution.length / 2) : 0;
+  const completedMoves = Math.ceil(solutionIndex / 2);
   const themeRows = useMemo(
     () =>
       Object.entries(stats.themes)
         .filter(
-          ([name]) => !['oneMove', 'short', 'long', 'veryLong', 'crushing', 'advantage', 'equality'].includes(name),
+          ([name, value]) =>
+            value.attempts > 0 &&
+            !['oneMove', 'short', 'long', 'veryLong', 'crushing', 'advantage', 'equality'].includes(name),
         )
         .map(([name, value]) => ({ name, ...value, accuracy: value.solved / value.attempts }))
         .sort((a, b) => b.attempts - a.attempts || a.name.localeCompare(b.name)),
@@ -52,41 +56,31 @@ export function ProblemsPanel() {
 
   return (
     <div className="flex flex-col gap-5 pb-2">
-      <header className="border-b border-(--border-soft) pb-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-[19px] font-semibold tracking-tight text-(--text)">Problems</h1>
+      <section aria-label="Problem progress">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-3 py-0.5 text-[13px]">
+            <span className="text-(--text-soft)">Puzzle rating</span>
+            <strong className="font-medium tabular-nums text-(--text)">{stats.rating}</strong>
           </div>
-          <span className="rounded-md border border-(--border) px-2 py-1 text-[11px] text-(--text-soft)">
-            Lichess puzzles
-          </span>
+          <div className="flex items-baseline justify-between gap-3 py-0.5 text-[13px]">
+            <span className="text-(--text-soft)">Points</span>
+            <strong className="font-medium tabular-nums text-(--accent)">{stats.points}</strong>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 py-0.5 text-[13px]">
+            <span className="text-(--text-soft)">Solved</span>
+            <strong className="font-medium tabular-nums text-(--text)">
+              {stats.solved}/{stats.attempted} · {Math.round(solvedPercent)}%
+            </strong>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 py-0.5 text-[13px]">
+            <span className="text-(--text-soft)">Streak</span>
+            <strong className="font-medium tabular-nums text-(--text)">
+              {stats.streak} <span className="font-normal text-(--text-muted)">· best {stats.bestStreak}</span>
+            </strong>
+          </div>
         </div>
-      </header>
-
-      <section
-        aria-label="Problem progress"
-        className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-(--border-soft) pb-5"
-      >
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.12em] text-(--text-muted)">Puzzle rating</p>
-          <p className="mt-1 text-[24px] font-semibold tabular-nums text-(--text)">{stats.rating}</p>
-        </div>
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.12em] text-(--text-muted)">Points</p>
-          <p className="mt-1 text-[24px] font-semibold tabular-nums text-(--accent)">{stats.points}</p>
-        </div>
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.12em] text-(--text-muted)">Solved</p>
-          <p className="mt-1 text-sm tabular-nums text-(--text)">
-            {stats.solved} / {stats.attempted}
-            {stats.attempted > 0 ? ` · ${Math.round((100 * stats.solved) / stats.attempted)}%` : ''}
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.12em] text-(--text-muted)">Streak</p>
-          <p className="mt-1 text-sm tabular-nums text-(--text)">
-            {stats.streak} <span className="text-(--text-muted)">· best {stats.bestStreak}</span>
-          </p>
+        <div className="mt-2">
+          <PanelProgressBar label="Problems solved" value={solvedPercent} />
         </div>
       </section>
 
@@ -97,152 +91,105 @@ export function ProblemsPanel() {
         >
           {storageError}
           {!storageReady && (
-            <button className="mt-2 block underline focus-visible:outline-2" onClick={resetSavedProgress} type="button">
-              Reset saved progress
-            </button>
+            <div className="mt-3">
+              <PanelActionButton onClick={resetSavedProgress} variant="danger">
+                Reset saved progress
+              </PanelActionButton>
+            </div>
           )}
         </div>
       )}
 
-      <section aria-label="Current problem" className="flex flex-col gap-3 border-b border-(--border-soft) pb-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[15px] font-medium text-(--text)">Current problem</h2>
-          {problem && <span className="font-mono text-[12px] text-(--text-muted)">#{problem.id}</span>}
-        </div>
-        <label className="flex flex-col gap-1.5 text-[12px] text-(--text-soft)" htmlFor="problem-theme">
-          Next category
-          <select
-            className="h-10 w-full rounded-lg border border-(--border) bg-(--surface) px-3 text-[13px] text-(--text) focus-visible:outline-2 focus-visible:outline-(--accent)"
-            id="problem-theme"
-            onChange={(event) => setTheme(event.target.value as typeof theme)}
-            value={theme}
-          >
-            {['All', 'Tactics', 'Mate', 'Game phase'].map((group) => (
-              <optgroup key={group} label={group}>
-                {PROBLEM_THEMES.filter((entry) => entry.group === group).map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-
-        {status === 'loading' && (
-          <p role="status" className="text-[13px] text-(--text-soft)">
-            Loading a problem…
-          </p>
-        )}
-        {error && (
-          <div role="alert" className="text-[13px] leading-5 text-(--danger)">
-            {error}
-          </div>
-        )}
-        {status === 'idle' && error && (
-          <button
-            className="h-10 rounded-lg bg-(--accent) px-4 text-sm font-medium text-[#050B08] hover:bg-(--accent-strong) focus-visible:outline-2 focus-visible:outline-(--text)"
-            onClick={() => void loadNext()}
-            type="button"
-          >
-            Try again
-          </button>
-        )}
-
-        {problem && !finished && (
-          <>
-            <div className="flex items-center justify-between text-[13px] text-(--text-soft)" role="status">
-              <span className={wrongMove ? 'text-(--danger)' : undefined}>
-                {status === 'opponent' ? 'Opponent is moving…' : wrongMove ? 'Wrong move · Retry' : 'Your move'}
-              </span>
-              <span className="tabular-nums">
-                {Math.floor(solutionIndex / 2) + 1} / {Math.ceil(problem.solution.length / 2)} moves
-              </span>
-            </div>
-            <p className="text-[12px] text-(--text-muted)">
-              Rating {problem.rating} · {problem.fen.split(' ')[1] === 'b' ? 'Black' : 'White'} to move
-              {mistakes > 0 ? ` · ${mistakes} ${mistakes === 1 ? 'retry' : 'retries'}` : ''}
+      {(status === 'loading' || error || problem) && (
+        <section aria-label="Current problem" className="flex flex-col gap-3">
+          {status === 'loading' && (
+            <p role="status" className="text-[13px] text-(--text-soft)">
+              Loading a problem…
             </p>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              <button
-                className="text-[12px] text-(--text-muted) underline-offset-2 hover:text-(--text-soft) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent) disabled:opacity-40"
-                disabled={status !== 'playing'}
-                onClick={skip}
-                type="button"
-              >
-                Skip
-              </button>
-              <button
-                className="text-[12px] text-(--text-muted) underline-offset-2 hover:text-(--text-soft) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent) disabled:opacity-40"
-                disabled={status !== 'playing'}
-                onClick={showSolution}
-                type="button"
-              >
-                Show solution
-              </button>
+          )}
+          {error && (
+            <div role="alert" className="text-[13px] leading-5 text-(--danger)">
+              {error}
             </div>
-          </>
-        )}
+          )}
+          {status === 'idle' && error && (
+            <PanelActionButton onClick={() => void loadNext()} variant="primary">
+              Try again
+            </PanelActionButton>
+          )}
 
-        {finished && problem && lastAttempt && (
-          <>
-            <div
-              role="status"
-              className={`rounded-lg border p-3 text-[13px] ${lastAttempt.correct ? 'border-[rgba(138,227,193,0.25)] bg-[rgba(138,227,193,0.07)] text-(--positive)' : 'border-[rgba(225,120,120,0.25)] bg-[rgba(225,120,120,0.07)] text-(--danger)'}`}
-            >
-              <p className="font-medium">
-                {lastAttempt.correct ? 'Solved' : 'Missed'}
-                {lastAttempt.mistakes
-                  ? ` · ${lastAttempt.mistakes} ${lastAttempt.mistakes === 1 ? 'retry' : 'retries'}`
-                  : ''}
-              </p>
-              <p className="mt-1 tabular-nums">
-                {lastAttempt.points > 0 ? `+${lastAttempt.points} points · ` : ''}
-                {lastAttempt.ratingDelta >= 0 ? '+' : ''}
-                {lastAttempt.ratingDelta} rating · {formatSeconds(lastAttempt.responseMs)}
-              </p>
-            </div>
-            <button
-              className="h-10 rounded-lg bg-(--accent) px-4 text-sm font-medium text-[#050B08] hover:bg-(--accent-strong) focus-visible:outline-2 focus-visible:outline-(--text)"
-              onClick={() => void loadNext()}
-              type="button"
-            >
-              Next problem
-            </button>
-            <button
-              className="self-start text-[13px] text-(--text-soft) underline-offset-2 hover:text-(--text) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent)"
-              onClick={showSolution}
-              type="button"
-            >
-              {solutionShown ? 'Solution shown on board' : 'Show solution on board'}
-            </button>
-            {solutionShown && (
-              <p className="font-mono text-[12px] leading-6 text-(--text-soft)">{solutionSan.join(' · ')}</p>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {problem.themes.map((name) => (
-                <span
-                  className="rounded-md border border-(--border) px-2 py-1 text-[11px] text-(--text-soft)"
-                  key={name}
-                >
-                  {getProblemThemeLabel(name)}
+          {problem && !finished && (
+            <>
+              <div className="flex items-center justify-between text-[13px] text-(--text-soft)" role="status">
+                <span className={wrongMove ? 'text-(--danger)' : undefined}>
+                  {status === 'opponent' ? 'Opponent is moving…' : wrongMove ? 'Wrong move · Retry' : 'Your move'}
                 </span>
-              ))}
-            </div>
-            <a
-              className="self-start text-[12px] text-(--text-muted) underline-offset-2 hover:text-(--text) hover:underline"
-              href={problem.sourceUrl}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              View source on Lichess ↗
-            </a>
-          </>
-        )}
-      </section>
+                <span className="tabular-nums">
+                  {completedMoves}/{totalMoves} moves
+                </span>
+              </div>
+              <PanelProgressBar label="Current problem moves completed" value={(completedMoves / totalMoves) * 100} />
+              <div className="flex items-center justify-between gap-3 text-[12px] text-(--text-muted)">
+                <span>Rating {problem.rating}</span>
+                <span>{mistakes > 0 ? `${mistakes} ${mistakes === 1 ? 'retry' : 'retries'}` : null}</span>
+              </div>
+              <div className="flex w-full flex-col gap-2">
+                <PanelActionButton disabled={status !== 'playing'} onClick={showSolution} variant="accent">
+                  Show solution
+                </PanelActionButton>
+                <PanelActionButton disabled={status !== 'playing'} onClick={skip} variant="neutral">
+                  Skip
+                </PanelActionButton>
+              </div>
+            </>
+          )}
+
+          {finished && problem && lastAttempt && (
+            <>
+              <div
+                role="status"
+                className={`rounded-lg border p-3 text-[13px] ${lastAttempt.correct ? 'border-[rgba(138,227,193,0.25)] bg-[rgba(138,227,193,0.07)] text-(--positive)' : 'border-[rgba(225,120,120,0.25)] bg-[rgba(225,120,120,0.07)] text-(--danger)'}`}
+              >
+                <p className="font-medium">
+                  {lastAttempt.correct ? 'Solved' : 'Missed'}
+                  {lastAttempt.mistakes
+                    ? ` · ${lastAttempt.mistakes} ${lastAttempt.mistakes === 1 ? 'retry' : 'retries'}`
+                    : ''}
+                </p>
+                <p className="mt-1 tabular-nums">
+                  {lastAttempt.points > 0 ? `+${lastAttempt.points} points · ` : ''}
+                  {lastAttempt.ratingDelta >= 0 ? '+' : ''}
+                  {lastAttempt.ratingDelta} rating · {formatSeconds(lastAttempt.responseMs)}
+                </p>
+              </div>
+              <PanelActionButton onClick={() => void loadNext()} variant="primary">
+                Next problem
+              </PanelActionButton>
+              {!solutionShown && (
+                <PanelActionButton onClick={showSolution} variant="accent">
+                  Show solution
+                </PanelActionButton>
+              )}
+              {solutionShown && (
+                <p className="font-mono text-[12px] leading-6 text-(--text-soft)">{solutionSan.join(' · ')}</p>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {problem.themes.map((name) => (
+                  <span
+                    className="rounded-md border border-(--border) px-2 py-1 text-[11px] text-(--text-soft)"
+                    key={name}
+                  >
+                    {getProblemThemeLabel(name)}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {established.length >= 2 && (
-        <section aria-label="Strengths and weaknesses" className="border-b border-(--border-soft) pb-5">
+        <section aria-label="Strengths and weaknesses">
           <h2 className="text-[15px] font-medium text-(--text)">Strengths and weaknesses</h2>
           <div className="mt-3 grid grid-cols-2 gap-4">
             <ThemeList title="Strongest" rows={strengths} />
@@ -254,16 +201,19 @@ export function ProblemsPanel() {
       {themeRows.length > 0 && (
         <section aria-label="Theme breakdown">
           <h2 className="text-[15px] font-medium text-(--text)">Category breakdown</h2>
-          <div className="mt-3 divide-y divide-(--border-soft)">
+          <div className="mt-3 flex flex-col gap-2">
             {themeRows.map((row) => (
-              <div className="flex items-center justify-between gap-3 py-2.5 text-[12px]" key={row.name}>
-                <span className="min-w-0 truncate text-(--text-soft)" title={getProblemThemeLabel(row.name)}>
-                  {getProblemThemeLabel(row.name)}
-                </span>
-                <span className="shrink-0 tabular-nums text-(--text-muted)">
-                  {row.solved}/{row.attempts} · {Math.round(row.accuracy * 100)}% ·{' '}
-                  {formatSeconds(row.totalResponseMs / row.attempts)}
-                </span>
+              <div className="flex flex-col gap-1.5 py-2.5 text-[12px]" key={row.name}>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate text-(--text-soft)" title={getProblemThemeLabel(row.name)}>
+                    {getProblemThemeLabel(row.name)}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-(--text-muted)">
+                    {row.solved}/{row.attempts} · {Math.round(row.accuracy * 100)}% ·{' '}
+                    {formatSeconds(row.totalResponseMs / row.attempts)}
+                  </span>
+                </div>
+                <PanelProgressBar label={`${getProblemThemeLabel(row.name)} accuracy`} value={row.accuracy * 100} />
               </div>
             ))}
           </div>
@@ -277,14 +227,17 @@ function ThemeList({ title, rows }: { title: string; rows: { name: string; attem
   return (
     <div>
       <h3 className="text-[11px] uppercase tracking-[0.12em] text-(--text-muted)">{title}</h3>
-      <div className="mt-2 space-y-2">
+      <div className="mt-2 space-y-3">
         {rows.map((row) => (
-          <p className="text-[12px] text-(--text-soft)" key={row.name}>
-            {getProblemThemeLabel(row.name)}{' '}
-            <span className="text-(--text-muted)">
-              {Math.round(row.accuracy * 100)}% · {row.attempts}
-            </span>
-          </p>
+          <div className="flex flex-col gap-1.5" key={row.name}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[12px]">
+              <span className="text-(--text-soft)">{getProblemThemeLabel(row.name)}</span>
+              <span className="tabular-nums text-(--text-muted)">
+                {Math.round(row.accuracy * 100)}% · {row.attempts}
+              </span>
+            </div>
+            <PanelProgressBar label={`${getProblemThemeLabel(row.name)} accuracy`} value={row.accuracy * 100} />
+          </div>
         ))}
       </div>
     </div>

@@ -21,8 +21,6 @@ export const PROBLEM_THEMES = [
   { id: 'middlegame', label: 'Middlegame', group: 'Game phase' },
 ] as const;
 
-export type ProblemThemeFilter = (typeof PROBLEM_THEMES)[number]['id'];
-
 export type Problem = {
   id: string;
   fen: string;

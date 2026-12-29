@@ -9,7 +9,6 @@ import {
   PROBLEM_STORAGE_KEY,
   type Problem,
   type ProblemAttempt,
-  type ProblemThemeFilter,
   readProblemStats,
   recordProblemAttempt,
   scoreProblemAttempt,
@@ -26,7 +25,6 @@ function useProblemsController(active: boolean) {
   const statsRef = useRef(stats);
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
-  const [theme, setTheme] = useState<ProblemThemeFilter>('mix');
   const [problem, setProblem] = useState<Problem | null>(null);
   const [fen, setFen] = useState<string | null>(null);
   const [status, setStatus] = useState<ProblemStatus>('idle');
@@ -190,7 +188,7 @@ function useProblemsController(active: boolean) {
     setElapsedMs(0);
     mistakesRef.current = 0;
     finishedRef.current = false;
-    const params = new URLSearchParams({ difficulty: getProblemDifficulty(statsRef.current.rating), theme });
+    const params = new URLSearchParams({ difficulty: getProblemDifficulty(statsRef.current.rating) });
     try {
       const response = await fetch(`/api/problems/next?${params}`, { signal: request.signal, cache: 'no-store' });
       const body = await response.json();
@@ -214,7 +212,7 @@ function useProblemsController(active: boolean) {
     } finally {
       if (requestRef.current === request) requestRef.current = null;
     }
-  }, [storageReady, stopOpponent, theme]);
+  }, [storageReady, stopOpponent]);
 
   useEffect(() => {
     if (active && storageReady && status === 'idle' && !problem && !error) void loadNext();
@@ -306,8 +304,6 @@ function useProblemsController(active: boolean) {
     storageReady,
     storageError,
     resetSavedProgress,
-    theme,
-    setTheme,
     problem,
     fen,
     status,
