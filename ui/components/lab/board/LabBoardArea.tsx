@@ -32,6 +32,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
     bottomBoardPlayer,
     boardReviewBadge,
     currentFen,
+    boardPlayAllowed,
     tryMove,
     clearSelection,
     highlightMoves,
@@ -54,25 +55,38 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
   const onPieceDrop = useCallback(
     ({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }) => {
       setRightClickedSquares({});
-      return targetSquare ? tryMove(sourceSquare, targetSquare) : false;
+      const played = targetSquare ? tryMove(sourceSquare, targetSquare) : false;
+      if (!played) clearSelection();
+      return played;
     },
-    [tryMove],
+    [clearSelection, tryMove],
   );
 
   const onSquareClick = useCallback(
     ({ square }: { square: string }) => {
       setRightClickedSquares({});
-      if (selectedSquare) {
-        const movePlayed = tryMove(selectedSquare, square);
-
-        if (!movePlayed) {
-          clearSelection();
-        }
-
+      if (!boardPlayAllowed) {
+        clearSelection();
         return;
       }
-
       const piece = game.get(square as Square);
+      if (selectedSquare) {
+        if (square === selectedSquare) {
+          clearSelection();
+          return;
+        }
+        if (piece?.color === game.turn()) {
+          labState.setSelectedSquare(square);
+          highlightMoves(square);
+          return;
+        }
+        if (game.moves({ square: selectedSquare as Square, verbose: true }).some((move) => move.to === square)) {
+          tryMove(selectedSquare, square);
+        } else {
+          clearSelection();
+        }
+        return;
+      }
 
       if (!piece || piece.color !== game.turn()) {
         return;
@@ -81,7 +95,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
       labState.setSelectedSquare(square);
       highlightMoves(square);
     },
-    [clearSelection, game, highlightMoves, labState, selectedSquare, tryMove],
+    [boardPlayAllowed, clearSelection, game, highlightMoves, labState, selectedSquare, tryMove],
   );
 
   const onSquareRightClick = useCallback(

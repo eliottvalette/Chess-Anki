@@ -3,6 +3,7 @@
 import { Chess } from 'chess.js';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  assessProblemMove,
   createProblemStats,
   getProblemDifficulty,
   PROBLEM_STORAGE_KEY,
@@ -33,6 +34,8 @@ function useProblemsController(active: boolean) {
   const [solutionIndex, setSolutionIndex] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [lastAttempt, setLastAttempt] = useState<ProblemAttempt | null>(null);
+  const [mistakes, setMistakes] = useState(0);
+  const [wrongMove, setWrongMove] = useState(false);
   const [solutionShown, setSolutionShown] = useState(false);
   const [solutionSan, setSolutionSan] = useState<string[]>([]);
   const requestRef = useRef<AbortController | null>(null);
@@ -41,6 +44,8 @@ function useProblemsController(active: boolean) {
   const problemRef = useRef<Problem | null>(null);
   const indexRef = useRef(0);
   const lockedRef = useRef(true);
+  const finishedRef = useRef(false);
+  const mistakesRef = useRef(0);
   const elapsedBaseRef = useRef(0);
   const startedAtRef = useRef<number | null>(null);
 
@@ -131,17 +136,25 @@ function useProblemsController(active: boolean) {
   const finish = useCallback(
     (correct: boolean) => {
       const current = problemRef.current;
-      if (!current || (status !== 'playing' && status !== 'opponent')) return;
+      if (!current || finishedRef.current || (status !== 'playing' && status !== 'opponent')) return;
+      finishedRef.current = true;
       lockedRef.current = true;
       const responseMs = Math.round(getElapsedMs());
       pauseTimer();
-      const { points, ratingDelta } = scoreProblemAttempt(statsRef.current.rating, current.rating, correct, responseMs);
+      const { points, ratingDelta } = scoreProblemAttempt(
+        statsRef.current.rating,
+        current.rating,
+        correct,
+        responseMs,
+        mistakesRef.current,
+      );
       const attempt: ProblemAttempt = {
         id: crypto.randomUUID(),
         problemId: current.id,
         rating: current.rating,
         themes: current.themes,
         correct,
+        mistakes: mistakesRef.current,
         responseMs,
         points,
         ratingDelta,
@@ -165,6 +178,8 @@ function useProblemsController(active: boolean) {
     setStatus('loading');
     setError('');
     setLastAttempt(null);
+    setMistakes(0);
+    setWrongMove(false);
     setSolutionShown(false);
     setSolutionSan([]);
     setProblem(null);
@@ -173,6 +188,8 @@ function useProblemsController(active: boolean) {
     elapsedBaseRef.current = 0;
     startedAtRef.current = null;
     setElapsedMs(0);
+    mistakesRef.current = 0;
+    finishedRef.current = false;
     const params = new URLSearchParams({ difficulty: getProblemDifficulty(statsRef.current.rating), theme });
     try {
       const response = await fetch(`/api/problems/next?${params}`, { signal: request.signal, cache: 'no-store' });
@@ -208,20 +225,18 @@ function useProblemsController(active: boolean) {
       const current = problemRef.current;
       const game = gameRef.current;
       if (!current || !game || lockedRef.current || status !== 'playing' || !active) return false;
-      let played: ReturnType<Chess['move']>;
-      try {
-        played = game.move({ from, to, promotion });
-      } catch {
+      const expectedUci = current.solution[indexRef.current];
+      const result = assessProblemMove(game, expectedUci, from, to, promotion);
+      if (result === 'illegal') return false;
+      if (result === 'incorrect') {
+        mistakesRef.current += 1;
+        setMistakes(mistakesRef.current);
+        setWrongMove(true);
         return false;
       }
-      const uci = `${played.from}${played.to}${played.promotion ?? ''}`;
-      game.undo();
-      if (uci !== current.solution[indexRef.current]) {
-        finish(false);
-        return false;
-      }
+      setWrongMove(false);
       lockedRef.current = true;
-      moveUci(game, uci);
+      moveUci(game, expectedUci);
       indexRef.current += 1;
       setSolutionIndex(indexRef.current);
       setFen(game.fen());
@@ -256,13 +271,17 @@ function useProblemsController(active: boolean) {
   }, [finish, status]);
 
   const showSolution = useCallback(() => {
-    if (!problem || (status !== 'failed' && status !== 'solved')) return;
+    if (!problem || status === 'opponent' || status === 'loading' || status === 'idle') return;
+    if (status === 'playing') {
+      if (lockedRef.current) return;
+      finish(false);
+    }
     const replay = new Chess(problem.fen);
     const san = problem.solution.map((uci) => moveUci(replay, uci).san);
     setSolutionSan(san);
     setSolutionShown(true);
     setFen(replay.fen());
-  }, [problem, status]);
+  }, [finish, problem, status]);
 
   const resetSavedProgress = useCallback(() => {
     const empty = createProblemStats();
@@ -296,6 +315,8 @@ function useProblemsController(active: boolean) {
     solutionIndex,
     elapsedMs,
     lastAttempt,
+    mistakes,
+    wrongMove,
     solutionShown,
     solutionSan,
     loadNext,

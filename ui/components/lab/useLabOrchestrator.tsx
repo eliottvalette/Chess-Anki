@@ -1884,6 +1884,7 @@ export function useLabOrchestrator() {
     labState: overriddenLabState,
     gameContext,
     linesContext,
+    boardPlayAllowed,
     tryMove,
     jumpToIndex,
     jumpToReviewIndex,

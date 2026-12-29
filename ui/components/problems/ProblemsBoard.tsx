@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BoardPlayerBar } from '@/components/lab/board/BoardPlayerBar';
 import { FlipIcon } from '@/components/lab/lab-icons';
+import { getLegalMoveSquareStyles } from '@/lib/board-move-highlights';
 import type { BoardPlayerSummary } from '@/lib/lab-helpers';
 import { useProblems } from './ProblemsContext';
 
@@ -26,6 +27,10 @@ export function ProblemsBoard() {
   }, [problem]);
 
   useEffect(() => {
+    if (status !== 'playing') setSelectedSquare(null);
+  }, [status]);
+
+  useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
     const observer = new ResizeObserver(() => {
@@ -38,6 +43,10 @@ export function ProblemsBoard() {
   }, []);
 
   const game = useMemo(() => new Chess(fen ?? undefined), [fen]);
+  const legalMoveStyles = useMemo(
+    () => (status === 'playing' && selectedSquare ? getLegalMoveSquareStyles(game, selectedSquare as Square) : {}),
+    [game, selectedSquare, status],
+  );
   const solverColor = problem && new Chess(problem.fen).turn() === 'b' ? 'black' : 'white';
   const topColor = orientation === 'white' ? 'black' : 'white';
   const player = useCallback(
@@ -96,13 +105,13 @@ export function ProblemsBoard() {
       onPieceDrop: ({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }) =>
         targetSquare ? submitMove(sourceSquare, targetSquare) : false,
       onSquareClick,
-      squareStyles: selectedSquare ? { [selectedSquare]: { backgroundColor: 'rgba(168,216,160,0.42)' } } : {},
+      squareStyles: legalMoveStyles,
       lightSquareStyle: { backgroundColor: '#B8C8AA' },
       darkSquareStyle: { backgroundColor: '#173126' },
       animationDurationInMs: 180,
       showNotation: true,
     }),
-    [boardWidth, fen, onSquareClick, orientation, selectedSquare, submitMove],
+    [boardWidth, fen, legalMoveStyles, onSquareClick, orientation, submitMove],
   );
 
   return (

@@ -38,6 +38,7 @@ export type ProblemAttempt = {
   rating: number;
   themes: string[];
   correct: boolean;
+  mistakes?: number;
   responseMs: number;
   points: number;
   ratingDelta: number;
@@ -133,6 +134,17 @@ export function isUciMove(value: unknown): value is string {
   return typeof value === 'string' && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(value);
 }
 
+export function assessProblemMove(game: Chess, expectedUci: string, from: string, to: string, promotion?: string) {
+  try {
+    const played = game.move({ from, to, promotion });
+    const uci = `${played.from}${played.to}${played.promotion ?? ''}`;
+    game.undo();
+    return uci === expectedUci ? 'correct' : 'incorrect';
+  } catch {
+    return 'illegal';
+  }
+}
+
 export function getProblemDifficulty(rating: number): ProblemDifficulty {
   if (rating < 1200) return 'easiest';
   if (rating < 1400) return 'easier';
@@ -141,15 +153,27 @@ export function getProblemDifficulty(rating: number): ProblemDifficulty {
   return 'hardest';
 }
 
-export function scoreProblemAttempt(rating: number, puzzleRating: number, correct: boolean, responseMs: number) {
-  if (!Number.isFinite(rating) || !Number.isFinite(puzzleRating) || !Number.isFinite(responseMs) || responseMs < 0) {
-    throw new Error('Problem scoring requires finite ratings and nonnegative thinking time.');
+export function scoreProblemAttempt(
+  rating: number,
+  puzzleRating: number,
+  correct: boolean,
+  responseMs: number,
+  mistakes = 0,
+) {
+  if (
+    !Number.isFinite(rating) ||
+    !Number.isFinite(puzzleRating) ||
+    !Number.isFinite(responseMs) ||
+    responseMs < 0 ||
+    !isNonnegativeInteger(mistakes)
+  ) {
+    throw new Error('Problem scoring requires finite ratings, nonnegative thinking time, and nonnegative mistakes.');
   }
   const elapsedSeconds = Math.max(0, responseMs) / 1000;
   const targetSeconds = Math.max(15, Math.min(60, 35 + (puzzleRating - rating) / 40));
-  const points = correct ? Math.round((100 * targetSeconds) / (targetSeconds + elapsedSeconds)) : 0;
+  const points = correct ? Math.round((100 * targetSeconds) / ((targetSeconds + elapsedSeconds) * (mistakes + 1))) : 0;
   const expected = 1 / (1 + 10 ** ((puzzleRating - rating) / 400));
-  const ratingDelta = Math.round(24 * ((correct ? 1 : 0) - expected));
+  const ratingDelta = correct && mistakes > 0 ? 0 : Math.round(24 * ((correct ? 1 : 0) - expected));
   return { points, ratingDelta };
 }
 
@@ -237,6 +261,7 @@ export function readProblemStats(raw: string | null): ProblemStats {
       !Array.isArray(attempt.themes) ||
       !attempt.themes.every((theme: unknown) => typeof theme === 'string') ||
       typeof attempt.correct !== 'boolean' ||
+      (attempt.mistakes !== undefined && !isNonnegativeInteger(attempt.mistakes)) ||
       !isNonnegativeInteger(attempt.responseMs) ||
       !isNonnegativeInteger(attempt.points) ||
       !Number.isInteger(attempt.ratingDelta) ||

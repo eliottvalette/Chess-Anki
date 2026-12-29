@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Chess } from 'chess.js';
 
 import {
+  assessProblemMove,
   createProblemStats,
   getProblemDifficulty,
   parseProblem,
@@ -53,6 +55,25 @@ test('parseProblem accepts a promotion and rejects a missing promotion choice', 
   assert.throws(() => parseProblem({ puzzle: { ...promotion.puzzle, solution: ['a7a8'] } }), /illegal solution move/);
 });
 
+test('wrong legal and illegal moves leave the puzzle position ready for another try', () => {
+  const game = new Chess(validPayload.puzzle.fen);
+  const initialFen = game.fen();
+  assert.equal(assessProblemMove(game, 'h3d7', 'h3', 'h5'), 'incorrect');
+  assert.equal(game.fen(), initialFen);
+  assert.equal(assessProblemMove(game, 'h3d7', 'a1', 'a8'), 'illegal');
+  assert.equal(game.fen(), initialFen);
+  assert.equal(assessProblemMove(game, 'h3d7', 'h3', 'd7'), 'correct');
+  assert.equal(game.fen(), initialFen);
+});
+
+test('promotion choice must match the solution and does not change the board while checking', () => {
+  const game = new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1');
+  const initialFen = game.fen();
+  assert.equal(assessProblemMove(game, 'a7a8q', 'a7', 'a8', 'n'), 'incorrect');
+  assert.equal(assessProblemMove(game, 'a7a8q', 'a7', 'a8', 'q'), 'correct');
+  assert.equal(game.fen(), initialFen);
+});
+
 test('difficulty changes at each rating boundary', () => {
   assert.deepEqual([1199, 1200, 1399, 1400, 1599, 1600, 1799, 1800].map(getProblemDifficulty), [
     'easiest',
@@ -75,6 +96,10 @@ test('time affects points, while result and relative puzzle rating affect rating
   assert.equal(missed.points, 0);
   assert.ok(missed.ratingDelta < 0);
   assert.ok(fast.ratingDelta > scoreProblemAttempt(1500, 1300, true, 1_000).ratingDelta);
+  const retried = scoreProblemAttempt(1500, 1700, true, 1_000, 1);
+  assert.ok(retried.points < fast.points);
+  assert.equal(retried.ratingDelta, 0);
+  assert.equal(scoreProblemAttempt(1500, 1700, false, 1_000, 2).points, 0);
 });
 
 test('attempts update every distinct theme once and duplicate events do not count twice', () => {
@@ -116,4 +141,24 @@ test('saved progress rejects corruption rather than resetting silently', () => {
   assert.throws(() => readProblemStats(JSON.stringify({ ...createProblemStats(), themes: [] })), /unsupported format/);
   assert.throws(() => readProblemStats(JSON.stringify({ ...createProblemStats(), rating: 0 })), /unsupported format/);
   assert.throws(() => scoreProblemAttempt(1500, 1700, true, -1), /nonnegative thinking time/);
+  assert.throws(() => scoreProblemAttempt(1500, 1700, true, 1_000, -1), /nonnegative mistakes/);
+  const recent = [
+    {
+      ...createProblemStats().recent[0],
+      id: 'attempt',
+      problemId: 'BTkoS',
+      rating: 1500,
+      themes: [],
+      correct: true,
+      mistakes: -1,
+      responseMs: 1_000,
+      points: 10,
+      ratingDelta: 0,
+      at: '2026-12-29T00:00:00.000Z',
+    },
+  ];
+  assert.throws(
+    () => readProblemStats(JSON.stringify({ ...createProblemStats(), attempted: 1, solved: 1, recent })),
+    /invalid recent attempt/,
+  );
 });

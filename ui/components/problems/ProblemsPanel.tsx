@@ -21,6 +21,8 @@ export function ProblemsPanel() {
     error,
     solutionIndex,
     lastAttempt,
+    mistakes,
+    wrongMove,
     solutionShown,
     solutionSan,
     loadNext,
@@ -149,23 +151,36 @@ export function ProblemsPanel() {
 
         {problem && !finished && (
           <>
-            <div className="flex items-center justify-between text-[13px] text-(--text-soft)">
-              <span>{status === 'opponent' ? 'Opponent is moving…' : 'Find the best move'}</span>
+            <div className="flex items-center justify-between text-[13px] text-(--text-soft)" role="status">
+              <span className={wrongMove ? 'text-(--danger)' : undefined}>
+                {status === 'opponent' ? 'Opponent is moving…' : wrongMove ? 'Wrong move · Retry' : 'Your move'}
+              </span>
               <span className="tabular-nums">
                 {Math.floor(solutionIndex / 2) + 1} / {Math.ceil(problem.solution.length / 2)} moves
               </span>
             </div>
             <p className="text-[12px] text-(--text-muted)">
               Rating {problem.rating} · {problem.fen.split(' ')[1] === 'b' ? 'Black' : 'White'} to move
+              {mistakes > 0 ? ` · ${mistakes} ${mistakes === 1 ? 'retry' : 'retries'}` : ''}
             </p>
-            <button
-              className="self-start text-[12px] text-(--text-muted) underline-offset-2 hover:text-(--text-soft) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent) disabled:opacity-40"
-              disabled={status !== 'playing'}
-              onClick={skip}
-              type="button"
-            >
-              Skip (counts as missed)
-            </button>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              <button
+                className="text-[12px] text-(--text-muted) underline-offset-2 hover:text-(--text-soft) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent) disabled:opacity-40"
+                disabled={status !== 'playing'}
+                onClick={skip}
+                type="button"
+              >
+                Skip
+              </button>
+              <button
+                className="text-[12px] text-(--text-muted) underline-offset-2 hover:text-(--text-soft) hover:underline focus-visible:outline-2 focus-visible:outline-(--accent) disabled:opacity-40"
+                disabled={status !== 'playing'}
+                onClick={showSolution}
+                type="button"
+              >
+                Show solution
+              </button>
+            </div>
           </>
         )}
 
@@ -175,7 +190,12 @@ export function ProblemsPanel() {
               role="status"
               className={`rounded-lg border p-3 text-[13px] ${lastAttempt.correct ? 'border-[rgba(138,227,193,0.25)] bg-[rgba(138,227,193,0.07)] text-(--positive)' : 'border-[rgba(225,120,120,0.25)] bg-[rgba(225,120,120,0.07)] text-(--danger)'}`}
             >
-              <p className="font-medium">{lastAttempt.correct ? 'Solved' : 'Missed'}</p>
+              <p className="font-medium">
+                {lastAttempt.correct ? 'Solved' : 'Missed'}
+                {lastAttempt.mistakes
+                  ? ` · ${lastAttempt.mistakes} ${lastAttempt.mistakes === 1 ? 'retry' : 'retries'}`
+                  : ''}
+              </p>
               <p className="mt-1 tabular-nums">
                 {lastAttempt.points > 0 ? `+${lastAttempt.points} points · ` : ''}
                 {lastAttempt.ratingDelta >= 0 ? '+' : ''}
