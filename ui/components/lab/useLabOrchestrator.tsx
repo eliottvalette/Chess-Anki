@@ -7,11 +7,13 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import type { WorkspaceMode } from '@/components/chess-lab-panels';
+import { getAnalysisBoardSize } from '@/lib/board-size';
 import { releaseBrowserEnginePool } from '@/lib/browser-analysis-engine';
 import {
   buildGameReview,
@@ -273,44 +275,36 @@ export function useLabOrchestrator() {
 
   const currentFen = useMemo(() => game.fen(), [game]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (mode === 'problems') return;
     const stage = boardStageRef.current;
     if (!stage) {
       return;
     }
 
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) {
-        return;
-      }
-
-      const { width, height } = entry.contentRect;
-      const isMobile = window.innerWidth <= 980;
-
-      let availableWidth = width;
-      let availableHeight = height;
-
-      if (!isMobile) {
-        // Subtract toolbar (46) + flex gap (12) + eval bar (32) + spacer (32) + grid gaps (14 * 2) = 150px
-        availableWidth -= 150;
-      }
-
-      // Subtract player bars (approx 44px each = 88px) and gaps = ~110px
-      availableHeight -= 110;
-
-      const maxSquare = Math.floor(Math.min(availableWidth, availableHeight));
-      const boardSize = Math.max(280, maxSquare);
-
-      labState.setBoardWidth(boardSize);
-    });
+    const updateSize = () => {
+      const bounds = stage.getBoundingClientRect();
+      const boardSize = getAnalysisBoardSize({
+        containerWidth: bounds.width,
+        containerHeight: bounds.height,
+        containerTop: bounds.top,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+      });
+      if (boardSize !== null) labState.setBoardWidth((current) => (current === boardSize ? current : boardSize));
+    };
+    const observer = new ResizeObserver(updateSize);
 
     observer.observe(stage);
+    window.addEventListener('resize', updateSize);
+    const frame = window.requestAnimationFrame(updateSize);
 
     return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', updateSize);
       observer.disconnect();
     };
-  }, [boardStageRef, labState.setBoardWidth]);
+  }, [boardStageRef, labState.setBoardWidth, mode]);
 
   useEffect(() => {
     const shouldFilter =

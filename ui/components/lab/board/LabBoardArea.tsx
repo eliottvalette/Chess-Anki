@@ -139,11 +139,11 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
   );
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl border-0 bg-transparent px-2 pb-4 pt-3.5 max-[980px]:min-h-[min(820px,calc(100svh-36px))] max-[720px]:min-h-0 max-[720px]:p-3.5">
-      <div
-        className="relative flex min-h-0 flex-1 justify-center gap-[12px] overflow-hidden max-[720px]:flex-col"
-        ref={boardStageRef}
-      >
+    <section
+      className="flex min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl border-0 bg-transparent px-2 pb-4 pt-3.5 max-[980px]:min-h-[min(820px,calc(100svh-36px))] max-[720px]:min-h-0 max-[720px]:p-3.5"
+      ref={boardStageRef}
+    >
+      <div className="relative flex min-h-0 flex-1 justify-center gap-[12px] overflow-hidden max-[720px]:flex-col">
         <div
           className="z-2 flex flex-col gap-1 self-center rounded-[10px] border border-[rgba(226,238,220,0.075)] bg-[rgba(8,18,14,0.72)] p-1 shadow-sm backdrop-blur-md max-[720px]:order-2 max-[720px]:flex-row max-[720px]:justify-center max-[720px]:self-stretch"
           role="toolbar"
