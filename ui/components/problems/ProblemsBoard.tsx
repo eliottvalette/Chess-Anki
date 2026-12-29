@@ -7,14 +7,14 @@ import { BoardPlayerBar } from '@/components/lab/board/BoardPlayerBar';
 import { FlipIcon } from '@/components/lab/lab-icons';
 import { PanelActionButton } from '@/components/lab/sidebar/PanelControls';
 import { DEFAULT_LAST_MOVE_STYLE, getLegalMoveSquareStyles } from '@/lib/board-move-highlights';
-import type { BoardPlayerSummary } from '@/lib/lab-helpers';
+import { type BoardPlayerSummary, getBoardSquareCenter } from '@/lib/lab-helpers';
 import { getProblemBoardMove } from '@/lib/problems';
 import { useProblems } from './ProblemsContext';
 
 const Chessboard = dynamic(() => import('@/components/chessboard-client'), { ssr: false });
 
 export function ProblemsBoard() {
-  const { problem, fen, status, elapsedMs, solutionIndex, solutionShown, tryMove } = useProblems();
+  const { problem, fen, status, elapsedMs, solutionIndex, solutionShown, feedback, tryMove } = useProblems();
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
@@ -52,12 +52,24 @@ export function ProblemsBoard() {
   const squareStyles = useMemo(() => {
     if (!problem) return legalMoveStyles;
     const lastMove = getProblemBoardMove(problem, solutionIndex, solutionShown);
+    const feedbackStyle = feedback
+      ? feedback.kind === 'correct'
+        ? {
+            backgroundColor: 'color-mix(in srgb, var(--positive) 38%, transparent)',
+            boxShadow: 'inset 0 0 0 2px color-mix(in srgb, var(--positive) 58%, transparent)',
+          }
+        : {
+            backgroundColor: 'color-mix(in srgb, var(--danger) 38%, transparent)',
+            boxShadow: 'inset 0 0 0 2px color-mix(in srgb, var(--danger) 58%, transparent)',
+          }
+      : null;
     return {
-      [lastMove.slice(0, 2)]: DEFAULT_LAST_MOVE_STYLE,
-      [lastMove.slice(2, 4)]: DEFAULT_LAST_MOVE_STYLE,
+      [feedback ? feedback.move.slice(0, 2) : lastMove.slice(0, 2)]: feedbackStyle ?? DEFAULT_LAST_MOVE_STYLE,
+      [feedback ? feedback.move.slice(2, 4) : lastMove.slice(2, 4)]: feedbackStyle ?? DEFAULT_LAST_MOVE_STYLE,
       ...legalMoveStyles,
     };
-  }, [legalMoveStyles, problem, solutionIndex, solutionShown]);
+  }, [feedback, legalMoveStyles, problem, solutionIndex, solutionShown]);
+  const feedbackPlacement = feedback ? getBoardSquareCenter(feedback.move.slice(2, 4), orientation, boardWidth) : null;
   const solverColor = problem && new Chess(problem.fen).turn() === 'b' ? 'black' : 'white';
   const topColor = orientation === 'white' ? 'black' : 'white';
   const player = useCallback(
@@ -143,6 +155,34 @@ export function ProblemsBoard() {
           </div>
           <div className="relative" style={{ width: boardWidth, height: boardWidth }}>
             <Chessboard options={boardOptions} />
+            {feedback && feedbackPlacement && (
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute z-10 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.35)] ${feedback.kind === 'correct' ? 'bg-(--positive)' : 'bg-(--danger)'}`}
+                style={{
+                  left: feedbackPlacement.left,
+                  top: feedbackPlacement.top,
+                  width: Math.max(28, feedbackPlacement.squareSize * 0.4),
+                  height: Math.max(28, feedbackPlacement.squareSize * 0.4),
+                }}
+              >
+                {feedback.kind === 'correct' ? (
+                  <svg aria-hidden="true" className="h-3/5 w-3/5" fill="none" viewBox="0 0 24 24">
+                    <path
+                      d="m4 12 5 5L20 6"
+                      stroke="#050B08"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="3"
+                    />
+                  </svg>
+                ) : (
+                  <svg aria-hidden="true" className="h-3/5 w-3/5" fill="none" viewBox="0 0 24 24">
+                    <path d="M5 5 19 19M19 5 5 19" stroke="#050B08" strokeLinecap="round" strokeWidth="3" />
+                  </svg>
+                )}
+              </span>
+            )}
             {!problem && (
               <div className="absolute inset-0 flex items-center justify-center bg-[rgba(5,12,9,0.74)] text-sm text-(--text-soft)">
                 {status === 'loading' ? 'Loading problem…' : null}

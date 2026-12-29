@@ -3,11 +3,12 @@ import test from 'node:test';
 import { Chess } from 'chess.js';
 
 import {
-  assessProblemMove,
   createProblemStats,
   getProblemBoardMove,
   getProblemDifficulty,
+  getProblemTargetSeconds,
   parseProblem,
+  playProblemMove,
   readProblemStats,
   recordProblemAttempt,
   scoreProblemAttempt,
@@ -80,23 +81,28 @@ test('parseProblem accepts a promotion and rejects a missing promotion choice', 
   assert.throws(() => parseProblem({ puzzle: { ...promotion.puzzle, solution: ['a7a8'] } }), /illegal solution move/);
 });
 
-test('wrong legal and illegal moves leave the puzzle position ready for another try', () => {
+test('wrong legal moves stay visible until redo, while illegal moves do not change the board', () => {
   const game = new Chess(validPayload.puzzle.fen);
   const initialFen = game.fen();
-  assert.equal(assessProblemMove(game, 'h3d7', 'h3', 'h5'), 'incorrect');
+  assert.deepEqual(playProblemMove(game, 'h3d7', 'h3', 'h5'), { kind: 'incorrect', uci: 'h3h5' });
+  assert.notEqual(game.fen(), initialFen);
+  assert.ok(game.undo());
   assert.equal(game.fen(), initialFen);
-  assert.equal(assessProblemMove(game, 'h3d7', 'a1', 'a8'), 'illegal');
+  assert.deepEqual(playProblemMove(game, 'h3d7', 'a1', 'a8'), { kind: 'illegal' });
   assert.equal(game.fen(), initialFen);
-  assert.equal(assessProblemMove(game, 'h3d7', 'h3', 'd7'), 'correct');
-  assert.equal(game.fen(), initialFen);
+  assert.deepEqual(playProblemMove(game, 'h3d7', 'h3', 'd7'), { kind: 'correct', uci: 'h3d7' });
+  assert.notEqual(game.fen(), initialFen);
 });
 
-test('promotion choice must match the solution and does not change the board while checking', () => {
+test('a wrong promotion can be undone and the correct piece then completes the move', () => {
   const game = new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1');
   const initialFen = game.fen();
-  assert.equal(assessProblemMove(game, 'a7a8q', 'a7', 'a8', 'n'), 'incorrect');
-  assert.equal(assessProblemMove(game, 'a7a8q', 'a7', 'a8', 'q'), 'correct');
+  assert.deepEqual(playProblemMove(game, 'a7a8q', 'a7', 'a8', 'n'), { kind: 'incorrect', uci: 'a7a8n' });
+  assert.notEqual(game.fen(), initialFen);
+  assert.ok(game.undo());
   assert.equal(game.fen(), initialFen);
+  assert.deepEqual(playProblemMove(game, 'a7a8q', 'a7', 'a8', 'q'), { kind: 'correct', uci: 'a7a8q' });
+  assert.notEqual(game.fen(), initialFen);
 });
 
 test('difficulty changes at each rating boundary', () => {
@@ -122,9 +128,33 @@ test('time affects points, while result and relative puzzle rating affect rating
   assert.ok(missed.ratingDelta < 0);
   assert.ok(fast.ratingDelta > scoreProblemAttempt(1500, 1300, true, 1_000).ratingDelta);
   const retried = scoreProblemAttempt(1500, 1700, true, 1_000, 1);
-  assert.ok(retried.points < fast.points);
-  assert.equal(retried.ratingDelta, 0);
+  assert.equal(retried.points, 0);
+  assert.equal(retried.ratingDelta, missed.ratingDelta);
   assert.equal(scoreProblemAttempt(1500, 1700, false, 1_000, 2).points, 0);
+  assert.ok(scoreProblemAttempt(3000, 100, false, 1_000).ratingDelta < 0);
+  assert.equal(getProblemTargetSeconds(1500, 1700), 40);
+  assert.equal(getProblemTargetSeconds(1500, 4000), 60);
+});
+
+test('a failed puzzle remains a rating loss after a later practice completion', () => {
+  const score = scoreProblemAttempt(1500, 1700, false, 12_000, 1);
+  const attempt = {
+    id: 'failed-then-completed',
+    problemId: 'BTkoS',
+    rating: 1700,
+    themes: ['pin'],
+    correct: false,
+    mistakes: 1,
+    responseMs: 12_000,
+    ...score,
+    at: '2026-12-30T00:00:00.000Z',
+  };
+  const failed = recordProblemAttempt(createProblemStats(), attempt);
+  assert.ok(failed.rating < 1500);
+  assert.equal(failed.attempted, 1);
+  assert.equal(failed.solved, 0);
+  assert.equal(failed.points, 0);
+  assert.equal(recordProblemAttempt(failed, attempt), failed);
 });
 
 test('attempts update every distinct theme once and duplicate events do not count twice', () => {

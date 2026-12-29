@@ -2,11 +2,16 @@
 
 import { useMemo } from 'react';
 import { PanelActionButton, PanelProgressBar } from '@/components/lab/sidebar/PanelControls';
-import { getProblemThemeLabel } from '@/lib/problems';
+import { getProblemTargetSeconds, getProblemThemeLabel } from '@/lib/problems';
 import { useProblems } from './ProblemsContext';
 
 function formatSeconds(ms: number) {
   return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
+}
+
+function formatClock(ms: number) {
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 export function ProblemsPanel() {
@@ -19,12 +24,14 @@ export function ProblemsPanel() {
     status,
     error,
     solutionIndex,
+    elapsedMs,
     lastAttempt,
+    startingRating,
     mistakes,
-    wrongMove,
     solutionShown,
     solutionSan,
     loadNext,
+    redo,
     skip,
     showSolution,
   } = useProblems();
@@ -60,14 +67,26 @@ export function ProblemsPanel() {
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3 py-0.5 text-[13px]">
             <span className="text-(--text-soft)">Puzzle rating</span>
-            <strong className="font-medium tabular-nums text-(--text)">{stats.rating}</strong>
+            <span className="flex items-baseline gap-2">
+              <strong className="text-[25px] font-semibold leading-none tabular-nums text-(--text)">
+                {stats.rating}
+              </strong>
+              {lastAttempt && (
+                <span
+                  className={`text-[13px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--positive)'}`}
+                >
+                  {lastAttempt.ratingDelta > 0 ? '+' : ''}
+                  {lastAttempt.ratingDelta}
+                </span>
+              )}
+            </span>
           </div>
           <div className="flex items-baseline justify-between gap-3 py-0.5 text-[13px]">
             <span className="text-(--text-soft)">Points</span>
             <strong className="font-medium tabular-nums text-(--accent)">{stats.points}</strong>
           </div>
           <div className="flex items-baseline justify-between gap-3 py-0.5 text-[13px]">
-            <span className="text-(--text-soft)">Solved</span>
+            <span className="text-(--text-soft)">First try</span>
             <strong className="font-medium tabular-nums text-(--text)">
               {stats.solved}/{stats.attempted} · {Math.round(solvedPercent)}%
             </strong>
@@ -121,8 +140,12 @@ export function ProblemsPanel() {
           {problem && !finished && (
             <>
               <div className="flex items-center justify-between text-[13px] text-(--text-soft)" role="status">
-                <span className={wrongMove ? 'text-(--danger)' : undefined}>
-                  {status === 'opponent' ? 'Opponent is moving…' : wrongMove ? 'Wrong move · Retry' : 'Your move'}
+                <span
+                  className={
+                    status === 'opponent' ? 'text-(--positive)' : status === 'incorrect' ? 'text-(--danger)' : undefined
+                  }
+                >
+                  {status === 'opponent' ? 'Correct' : status === 'incorrect' ? 'Incorrect' : 'Your move'}
                 </span>
                 <span className="tabular-nums">
                   {completedMoves}/{totalMoves} moves
@@ -133,14 +156,39 @@ export function ProblemsPanel() {
                 <span>Rating {problem.rating}</span>
                 <span>{mistakes > 0 ? `${mistakes} ${mistakes === 1 ? 'retry' : 'retries'}` : null}</span>
               </div>
-              <div className="flex w-full flex-col gap-2">
-                <PanelActionButton disabled={status !== 'playing'} onClick={showSolution} variant="accent">
-                  Show solution
-                </PanelActionButton>
-                <PanelActionButton disabled={status !== 'playing'} onClick={skip} variant="neutral">
-                  Skip
-                </PanelActionButton>
-              </div>
+              {status === 'incorrect' && lastAttempt && (
+                <div
+                  className="rounded-lg border border-[rgba(225,120,120,0.28)] bg-[rgba(225,120,120,0.08)] p-3 text-(--danger)"
+                  role="status"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <strong className="text-[15px] font-semibold">Incorrect</strong>
+                    <strong className="text-[19px] font-semibold tabular-nums">{lastAttempt.ratingDelta} rating</strong>
+                  </div>
+                  <div className="mt-1 text-[12px] tabular-nums text-(--text-soft)">
+                    {formatClock(lastAttempt.responseMs)} · First attempt
+                  </div>
+                </div>
+              )}
+              {status === 'incorrect' ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <PanelActionButton onClick={redo} variant="danger">
+                    Redo
+                  </PanelActionButton>
+                  <PanelActionButton onClick={showSolution} variant="accent">
+                    Show solution
+                  </PanelActionButton>
+                </div>
+              ) : (
+                <div className="flex w-full flex-col gap-2">
+                  <PanelActionButton disabled={status !== 'playing'} onClick={showSolution} variant="accent">
+                    Show solution
+                  </PanelActionButton>
+                  <PanelActionButton disabled={status !== 'playing'} onClick={skip} variant="neutral">
+                    Skip
+                  </PanelActionButton>
+                </div>
+              )}
             </>
           )}
 
@@ -148,19 +196,38 @@ export function ProblemsPanel() {
             <>
               <div
                 role="status"
-                className={`rounded-lg border p-3 text-[13px] ${lastAttempt.correct ? 'border-[rgba(138,227,193,0.25)] bg-[rgba(138,227,193,0.07)] text-(--positive)' : 'border-[rgba(225,120,120,0.25)] bg-[rgba(225,120,120,0.07)] text-(--danger)'}`}
+                className={`rounded-lg border p-3 ${status === 'solved' ? 'border-[rgba(138,227,193,0.3)] bg-[rgba(138,227,193,0.08)]' : 'border-[rgba(225,120,120,0.28)] bg-[rgba(225,120,120,0.08)]'}`}
               >
-                <p className="font-medium">
-                  {lastAttempt.correct ? 'Solved' : 'Missed'}
-                  {lastAttempt.mistakes
-                    ? ` · ${lastAttempt.mistakes} ${lastAttempt.mistakes === 1 ? 'retry' : 'retries'}`
-                    : ''}
-                </p>
-                <p className="mt-1 tabular-nums">
-                  {lastAttempt.points > 0 ? `+${lastAttempt.points} points · ` : ''}
-                  {lastAttempt.ratingDelta >= 0 ? '+' : ''}
-                  {lastAttempt.ratingDelta} rating · {formatSeconds(lastAttempt.responseMs)}
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <strong
+                    className={`text-[17px] font-semibold ${status === 'solved' ? 'text-(--positive)' : 'text-(--danger)'}`}
+                  >
+                    {status === 'solved' ? '✓ Solved' : '✕ Missed'}
+                  </strong>
+                  <strong
+                    className={`text-[21px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--positive)'}`}
+                  >
+                    {lastAttempt.ratingDelta > 0 ? '+' : ''}
+                    {lastAttempt.ratingDelta}
+                  </strong>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">
+                  <span className="text-(--text-muted)">Puzzle rating</span>
+                  <span className="text-right tabular-nums text-(--text)">{problem.rating}</span>
+                  <span className="text-(--text-muted)">Target time</span>
+                  <span className="text-right tabular-nums text-(--text)">
+                    {formatClock(getProblemTargetSeconds(startingRating, problem.rating) * 1000)}
+                  </span>
+                  <span className="text-(--text-muted)">Thinking time</span>
+                  <span className="text-right tabular-nums text-(--text)">
+                    {formatClock(status === 'solved' && !lastAttempt.correct ? elapsedMs : lastAttempt.responseMs)}
+                  </span>
+                  <span className="text-(--text-muted)">Points</span>
+                  <span className="text-right tabular-nums text-(--text)">
+                    {lastAttempt.points > 0 ? '+' : ''}
+                    {lastAttempt.points}
+                  </span>
+                </div>
               </div>
               <PanelActionButton onClick={() => void loadNext()} variant="primary">
                 Next problem

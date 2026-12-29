@@ -2,25 +2,31 @@
 
 import { Chess } from 'chess.js';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useLabAudio } from '@/hooks/lab/useLabAudio';
 import {
-  assessProblemMove,
   createProblemStats,
   getProblemDifficulty,
   PROBLEM_STORAGE_KEY,
   type Problem,
   type ProblemAttempt,
+  playProblemMove,
   readProblemStats,
   recordProblemAttempt,
   scoreProblemAttempt,
 } from '@/lib/problems';
 
-type ProblemStatus = 'idle' | 'loading' | 'playing' | 'opponent' | 'solved' | 'failed';
+type ProblemStatus = 'idle' | 'loading' | 'playing' | 'opponent' | 'incorrect' | 'solved' | 'failed';
+type ProblemFeedback = { kind: 'correct' | 'incorrect'; move: string };
+
+const OPPONENT_MOVE_DELAY_MS = 650;
+const FINAL_FEEDBACK_DURATION_MS = 1000;
 
 function moveUci(game: Chess, uci: string) {
   return game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
 }
 
 function useProblemsController(active: boolean) {
+  const { cancelSoundSequence, playSound } = useLabAudio();
   const [stats, setStats] = useState(createProblemStats);
   const statsRef = useRef(stats);
   const [storageReady, setStorageReady] = useState(false);
@@ -32,20 +38,30 @@ function useProblemsController(active: boolean) {
   const [solutionIndex, setSolutionIndex] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [lastAttempt, setLastAttempt] = useState<ProblemAttempt | null>(null);
+  const [startingRating, setStartingRating] = useState(1500);
   const [mistakes, setMistakes] = useState(0);
-  const [wrongMove, setWrongMove] = useState(false);
+  const [feedback, setFeedback] = useState<ProblemFeedback | null>(null);
   const [solutionShown, setSolutionShown] = useState(false);
   const [solutionSan, setSolutionSan] = useState<string[]>([]);
   const requestRef = useRef<AbortController | null>(null);
   const opponentTimerRef = useRef<number | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
   const gameRef = useRef<Chess | null>(null);
   const problemRef = useRef<Problem | null>(null);
   const indexRef = useRef(0);
   const lockedRef = useRef(true);
   const finishedRef = useRef(false);
+  const attemptRef = useRef<ProblemAttempt | null>(null);
+  const startingRatingRef = useRef(1500);
+  const activeRef = useRef(active);
   const mistakesRef = useRef(0);
   const elapsedBaseRef = useRef(0);
   const startedAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    activeRef.current = active;
+    if (!active) cancelSoundSequence();
+  }, [active, cancelSoundSequence]);
 
   useEffect(() => {
     try {
@@ -91,12 +107,21 @@ function useProblemsController(active: boolean) {
     }
   }, []);
 
+  const stopFeedbackTimer = useCallback(() => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(
     () => () => {
       requestRef.current?.abort();
       stopOpponent();
+      stopFeedbackTimer();
+      cancelSoundSequence();
     },
-    [stopOpponent],
+    [cancelSoundSequence, stopFeedbackTimer, stopOpponent],
   );
 
   const pauseTimer = useCallback(() => {
@@ -131,21 +156,21 @@ function useProblemsController(active: boolean) {
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [active, status, pauseTimer]);
 
-  const finish = useCallback(
+  const recordAttempt = useCallback(
     (correct: boolean) => {
+      if (attemptRef.current) return attemptRef.current;
       const current = problemRef.current;
-      if (!current || finishedRef.current || (status !== 'playing' && status !== 'opponent')) return;
-      finishedRef.current = true;
-      lockedRef.current = true;
+      if (!current) throw new Error('Cannot record a problem attempt without a loaded problem.');
       const responseMs = Math.round(getElapsedMs());
-      pauseTimer();
       const { points, ratingDelta } = scoreProblemAttempt(
-        statsRef.current.rating,
+        startingRatingRef.current,
         current.rating,
         correct,
         responseMs,
         mistakesRef.current,
       );
+      const appliedRatingDelta =
+        Math.max(100, Math.min(3000, statsRef.current.rating + ratingDelta)) - statsRef.current.rating;
       const attempt: ProblemAttempt = {
         id: crypto.randomUUID(),
         problemId: current.id,
@@ -155,29 +180,56 @@ function useProblemsController(active: boolean) {
         mistakes: mistakesRef.current,
         responseMs,
         points,
-        ratingDelta,
+        ratingDelta: appliedRatingDelta,
         at: new Date().toISOString(),
       };
+      attemptRef.current = attempt;
       const next = recordProblemAttempt(statsRef.current, attempt);
       statsRef.current = next;
       setStats(next);
       setLastAttempt(attempt);
-      setStatus(correct ? 'solved' : 'failed');
+      return attempt;
     },
-    [getElapsedMs, pauseTimer, status],
+    [getElapsedMs],
+  );
+
+  const finish = useCallback(
+    (completed: boolean) => {
+      if (
+        !problemRef.current ||
+        finishedRef.current ||
+        (status !== 'playing' && status !== 'opponent' && status !== 'incorrect')
+      ) {
+        return;
+      }
+      finishedRef.current = true;
+      lockedRef.current = true;
+      stopOpponent();
+      pauseTimer();
+      recordAttempt(completed && mistakesRef.current === 0);
+      if (!completed) {
+        stopFeedbackTimer();
+        setFeedback(null);
+      }
+      setStatus(completed ? 'solved' : 'failed');
+    },
+    [pauseTimer, recordAttempt, status, stopFeedbackTimer, stopOpponent],
   );
 
   const loadNext = useCallback(async () => {
     if (!storageReady || requestRef.current) return;
     stopOpponent();
+    stopFeedbackTimer();
+    cancelSoundSequence();
     lockedRef.current = true;
     const request = new AbortController();
     requestRef.current = request;
     setStatus('loading');
     setError('');
     setLastAttempt(null);
+    setStartingRating(statsRef.current.rating);
     setMistakes(0);
-    setWrongMove(false);
+    setFeedback(null);
     setSolutionShown(false);
     setSolutionSan([]);
     setProblem(null);
@@ -188,6 +240,8 @@ function useProblemsController(active: boolean) {
     setElapsedMs(0);
     mistakesRef.current = 0;
     finishedRef.current = false;
+    attemptRef.current = null;
+    startingRatingRef.current = statsRef.current.rating;
     const params = new URLSearchParams({ difficulty: getProblemDifficulty(statsRef.current.rating) });
     try {
       const response = await fetch(`/api/problems/next?${params}`, { signal: request.signal, cache: 'no-store' });
@@ -212,7 +266,7 @@ function useProblemsController(active: boolean) {
     } finally {
       if (requestRef.current === request) requestRef.current = null;
     }
-  }, [storageReady, stopOpponent]);
+  }, [cancelSoundSequence, stopFeedbackTimer, stopOpponent, storageReady]);
 
   useEffect(() => {
     if (active && storageReady && status === 'idle' && !problem && !error) void loadNext();
@@ -224,30 +278,44 @@ function useProblemsController(active: boolean) {
       const game = gameRef.current;
       if (!current || !game || lockedRef.current || status !== 'playing' || !active) return false;
       const expectedUci = current.solution[indexRef.current];
-      const result = assessProblemMove(game, expectedUci, from, to, promotion);
-      if (result === 'illegal') return false;
-      if (result === 'incorrect') {
+      const result = playProblemMove(game, expectedUci, from, to, promotion);
+      if (result.kind === 'illegal') return false;
+      if (result.kind === 'incorrect') {
         mistakesRef.current += 1;
         setMistakes(mistakesRef.current);
-        setWrongMove(true);
-        return false;
+        lockedRef.current = true;
+        pauseTimer();
+        setFen(game.fen());
+        setFeedback({ kind: 'incorrect', move: result.uci });
+        setStatus('incorrect');
+        recordAttempt(false);
+        playSound('illegal');
+        return true;
       }
-      setWrongMove(false);
       lockedRef.current = true;
-      moveUci(game, expectedUci);
       indexRef.current += 1;
       setSolutionIndex(indexRef.current);
       setFen(game.fen());
+      setFeedback({ kind: 'correct', move: result.uci });
       if (indexRef.current >= current.solution.length) {
+        playSound('game-end');
         finish(true);
+        stopFeedbackTimer();
+        feedbackTimerRef.current = window.setTimeout(() => {
+          feedbackTimerRef.current = null;
+          setFeedback(null);
+        }, FINAL_FEEDBACK_DURATION_MS);
         return true;
       }
+      playSound('notify');
       pauseTimer();
       setStatus('opponent');
       opponentTimerRef.current = window.setTimeout(() => {
         opponentTimerRef.current = null;
+        setFeedback(null);
         const opponentUci = current.solution[indexRef.current];
         moveUci(game, opponentUci);
+        if (activeRef.current) playSound('move-opponent');
         indexRef.current += 1;
         setSolutionIndex(indexRef.current);
         setFen(game.fen());
@@ -257,11 +325,24 @@ function useProblemsController(active: boolean) {
           setStatus('playing');
           lockedRef.current = false;
         }
-      }, 420);
+      }, OPPONENT_MOVE_DELAY_MS);
       return true;
     },
-    [active, finish, pauseTimer, status],
+    [active, finish, pauseTimer, playSound, recordAttempt, status, stopFeedbackTimer],
   );
+
+  const redo = useCallback(() => {
+    if (status !== 'incorrect') return;
+    const game = gameRef.current;
+    if (!game?.undo()) {
+      setError('Cannot undo the incorrect move for this problem.');
+      return;
+    }
+    setFeedback(null);
+    setFen(game.fen());
+    setStatus('playing');
+    lockedRef.current = false;
+  }, [status]);
 
   const skip = useCallback(() => {
     if (status !== 'playing' || lockedRef.current) return;
@@ -274,6 +355,7 @@ function useProblemsController(active: boolean) {
       if (lockedRef.current) return;
       finish(false);
     }
+    if (status === 'incorrect') finish(false);
     const replay = new Chess(problem.fen);
     const san = problem.solution.map((uci) => moveUci(replay, uci).san);
     setSolutionSan(san);
@@ -311,12 +393,14 @@ function useProblemsController(active: boolean) {
     solutionIndex,
     elapsedMs,
     lastAttempt,
+    startingRating,
     mistakes,
-    wrongMove,
+    feedback,
     solutionShown,
     solutionSan,
     loadNext,
     tryMove,
+    redo,
     skip,
     showSolution,
   };

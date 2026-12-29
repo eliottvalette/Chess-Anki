@@ -155,14 +155,13 @@ export function getProblemBoardMove(problem: Problem, solutionIndex: number, sol
   return move;
 }
 
-export function assessProblemMove(game: Chess, expectedUci: string, from: string, to: string, promotion?: string) {
+export function playProblemMove(game: Chess, expectedUci: string, from: string, to: string, promotion?: string) {
   try {
     const played = game.move({ from, to, promotion });
     const uci = `${played.from}${played.to}${played.promotion ?? ''}`;
-    game.undo();
-    return uci === expectedUci ? 'correct' : 'incorrect';
+    return { kind: uci === expectedUci ? 'correct' : 'incorrect', uci } as const;
   } catch {
-    return 'illegal';
+    return { kind: 'illegal' } as const;
   }
 }
 
@@ -172,6 +171,13 @@ export function getProblemDifficulty(rating: number): ProblemDifficulty {
   if (rating < 1600) return 'normal';
   if (rating < 1800) return 'harder';
   return 'hardest';
+}
+
+export function getProblemTargetSeconds(rating: number, puzzleRating: number): number {
+  if (!Number.isFinite(rating) || !Number.isFinite(puzzleRating)) {
+    throw new Error('Problem target time requires finite ratings.');
+  }
+  return Math.max(15, Math.min(60, 35 + (puzzleRating - rating) / 40));
 }
 
 export function scoreProblemAttempt(
@@ -191,10 +197,12 @@ export function scoreProblemAttempt(
     throw new Error('Problem scoring requires finite ratings, nonnegative thinking time, and nonnegative mistakes.');
   }
   const elapsedSeconds = Math.max(0, responseMs) / 1000;
-  const targetSeconds = Math.max(15, Math.min(60, 35 + (puzzleRating - rating) / 40));
-  const points = correct ? Math.round((100 * targetSeconds) / ((targetSeconds + elapsedSeconds) * (mistakes + 1))) : 0;
+  const targetSeconds = getProblemTargetSeconds(rating, puzzleRating);
+  const firstTryCorrect = correct && mistakes === 0;
+  const points = firstTryCorrect ? Math.round((100 * targetSeconds) / (targetSeconds + elapsedSeconds)) : 0;
   const expected = 1 / (1 + 10 ** ((puzzleRating - rating) / 400));
-  const ratingDelta = correct && mistakes > 0 ? 0 : Math.round(24 * ((correct ? 1 : 0) - expected));
+  const rawRatingDelta = Math.round(24 * (Number(firstTryCorrect) - expected));
+  const ratingDelta = firstTryCorrect ? rawRatingDelta : Math.min(-1, rawRatingDelta);
   return { points, ratingDelta };
 }
 
