@@ -82,6 +82,7 @@ import { useLabDeckManager } from '../../hooks/lab/useLabDeckManager';
 import { useLabEngine } from '../../hooks/lab/useLabEngine';
 import { useLabGame } from '../../hooks/lab/useLabGame';
 import { useLabLines } from '../../hooks/lab/useLabLines';
+import { useLabReplay } from '../../hooks/lab/useLabReplay';
 import { useLabReview } from '../../hooks/lab/useLabReview';
 import { useLabTraining } from '../../hooks/lab/useLabTraining';
 import { useLinesSession } from '../../hooks/lab/useLinesSession';
@@ -1373,9 +1374,17 @@ export function useLabOrchestrator() {
     trainingContext,
   );
 
+  const playBoardMovesToIndex = useLabReplay(labState, {
+    playSound,
+    clearVariation,
+    clearSelection,
+    replayInitialFenRef: deckReplayInitialFenRef,
+    replayMovesRef: deckReplayMovesRef,
+  });
+
   useEffect(() => {
-    playDeckReplayToIndexRef.current = playDeckReplayToIndex;
-  }, [playDeckReplayToIndex]);
+    playDeckReplayToIndexRef.current = playBoardMovesToIndex;
+  }, [playBoardMovesToIndex]);
 
   const deckProgressRef = useRef(deckProgress);
   const deckFeedbackRef = useRef(deckFeedback);
@@ -1385,7 +1394,7 @@ export function useLabOrchestrator() {
       playSound,
       playSoundSequence,
       cancelSoundSequence,
-      playDeckReplayToIndex,
+      playDeckReplayToIndex: playBoardMovesToIndex,
       clearSelection,
       clearVariation,
       fetchCachedPositionAnalysis,
@@ -1405,7 +1414,7 @@ export function useLabOrchestrator() {
       clearSelection,
       clearVariation,
       fetchCachedPositionAnalysis,
-      playDeckReplayToIndex,
+      playBoardMovesToIndex,
       cancelSoundSequence,
       playSound,
       playSoundSequence,

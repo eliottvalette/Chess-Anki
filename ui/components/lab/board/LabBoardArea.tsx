@@ -1,6 +1,7 @@
 import type { Square } from 'chess.js';
 import dynamic from 'next/dynamic';
 import { type CSSProperties, memo, useCallback, useMemo, useState } from 'react';
+import { ProblemsBoard } from '@/components/problems/ProblemsBoard';
 import { useLab } from '../LabContext';
 import { ArrowIcon, FlipIcon, ImportIcon, RefreshIcon, ResetIcon } from '../lab-icons';
 import { BoardPlayerBar } from './BoardPlayerBar';
@@ -14,7 +15,12 @@ const Chessboard = dynamic(() => import('@/components/chessboard-client'), {
   ),
 });
 
-export const LabBoardArea = memo(function LabBoardArea() {
+export function LabBoardArea() {
+  const { labState } = useLab();
+  return labState.mode === 'problems' ? <ProblemsBoard /> : <AnalysisBoardArea />;
+}
+
+const AnalysisBoardArea = memo(function AnalysisBoardArea() {
   const {
     labState,
     boardStageRef,
