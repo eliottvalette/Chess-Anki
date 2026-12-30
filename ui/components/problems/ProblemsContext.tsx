@@ -5,6 +5,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import { useLabAudio } from '@/hooks/lab/useLabAudio';
 import { getMoveSoundSequence } from '@/lib/chess-sounds';
 import { getProblemKeyboardAction, type ProblemStatus } from '@/lib/problem-keyboard';
+import { chooseProblemAngle } from '@/lib/problem-sampling';
 import { getSolutionRevealAction, type SolutionHintStage } from '@/lib/problem-solution-reveal';
 import {
   createProblemStats,
@@ -248,6 +249,8 @@ function useProblemsController(active: boolean) {
     startingRatingRef.current = statsRef.current.rating;
     const url = new URL('https://lichess.org/api/puzzle/next');
     url.searchParams.set('difficulty', getProblemDifficulty(statsRef.current.rating));
+    const angle = chooseProblemAngle(statsRef.current);
+    if (angle) url.searchParams.set('angle', angle);
     let timedOut = false;
     const timeout = window.setTimeout(() => {
       timedOut = true;
