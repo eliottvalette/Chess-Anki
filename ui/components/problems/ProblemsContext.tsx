@@ -1,9 +1,11 @@
 'use client';
 
-import { Chess } from 'chess.js';
+import { Chess, type Move } from 'chess.js';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useLabAudio } from '@/hooks/lab/useLabAudio';
 import { getMoveSoundSequence } from '@/lib/chess-sounds';
+import { getProblemKeyboardAction, type ProblemStatus } from '@/lib/problem-keyboard';
+import { getSolutionRevealAction, type SolutionHintStage } from '@/lib/problem-solution-reveal';
 import {
   createProblemStats,
   getProblemDifficulty,
@@ -18,7 +20,6 @@ import {
   scoreProblemAttempt,
 } from '@/lib/problems';
 
-type ProblemStatus = 'idle' | 'loading' | 'playing' | 'opponent' | 'incorrect' | 'solved' | 'failed';
 type ProblemFeedback = { kind: 'correct' | 'incorrect'; move: string };
 
 const OPPONENT_MOVE_DELAY_MS = 325;
@@ -48,6 +49,8 @@ function useProblemsController(active: boolean) {
   const [feedback, setFeedback] = useState<ProblemFeedback | null>(null);
   const [solutionShown, setSolutionShown] = useState(false);
   const [solutionSan, setSolutionSan] = useState<string[]>([]);
+  const [solutionHintStage, setSolutionHintStage] = useState<SolutionHintStage>('none');
+  const [solutionStartedFromIncorrect, setSolutionStartedFromIncorrect] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
   const retryAtRef = useRef<number | null>(null);
   const opponentTimerRef = useRef<number | null>(null);
@@ -240,6 +243,8 @@ function useProblemsController(active: boolean) {
     setStatus('loading');
     setError('');
     setFeedback(null);
+    setSolutionHintStage('none');
+    setSolutionStartedFromIncorrect(false);
     startingRatingRef.current = statsRef.current.rating;
     const url = new URL('https://lichess.org/api/puzzle/next');
     url.searchParams.set('difficulty', getProblemDifficulty(statsRef.current.rating));
@@ -281,6 +286,8 @@ function useProblemsController(active: boolean) {
       setMistakes(0);
       setSolutionShown(false);
       setSolutionSan([]);
+      setSolutionHintStage('none');
+      setSolutionStartedFromIncorrect(false);
       setElapsedMs(0);
       setStatus('playing');
       lockedRef.current = false;
@@ -405,31 +412,30 @@ function useProblemsController(active: boolean) {
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target?.isContentEditable ||
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.tagName === 'SELECT'
-      ) {
-        return;
-      }
-      if (event.key === 'ArrowLeft' && status === 'incorrect') {
-        event.preventDefault();
-        redo();
-      }
-      if (
-        event.code === 'Space' &&
-        (status === 'incorrect' || status === 'solved' || status === 'failed') &&
-        !target?.closest('button, a, [role="button"]')
-      ) {
-        event.preventDefault();
-        if (!event.repeat) void loadNext();
-      }
+      const target = event.target instanceof Element ? event.target : null;
+      const action = getProblemKeyboardAction({
+        code: event.code,
+        key: event.key,
+        status,
+        isEditable: Boolean(
+          (target instanceof HTMLElement && target.isContentEditable) ||
+            target?.tagName === 'INPUT' ||
+            target?.tagName === 'TEXTAREA' ||
+            target?.tagName === 'SELECT',
+        ),
+        isInteractive: Boolean(target?.closest('button, a, [role="button"]')),
+        isBoardTarget: Boolean(target?.closest('[data-problems-board]')),
+        hasModifier: event.altKey || event.ctrlKey || event.metaKey || event.shiftKey,
+        repeat: event.repeat,
+      });
+      if (action === 'ignore') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (action === 'redo') redo();
+      if (action === 'next') void loadNext();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [active, loadNext, redo, status]);
 
   const skip = useCallback(() => {
@@ -437,19 +443,148 @@ function useProblemsController(active: boolean) {
     finish(false);
   }, [finish, status]);
 
-  const showSolution = useCallback(() => {
-    if (!problem || status === 'opponent' || status === 'loading' || status === 'idle') return;
-    if (status === 'playing') {
-      if (lockedRef.current) return;
-      finish(false);
-    }
-    if (status === 'incorrect') finish(false);
-    const replay = new Chess(problem.fen);
-    const san = problem.solution.map((uci) => moveUci(replay, uci).san);
-    setSolutionSan(san);
+  const completeSolutionReveal = useCallback((current: Problem, wasRevealing: boolean) => {
+    const replay = new Chess(current.fen);
+    setSolutionSan(current.solution.map((uci) => moveUci(replay, uci).san));
     setSolutionShown(true);
-    setFen(replay.fen());
-  }, [finish, problem, status]);
+    setSolutionHintStage('none');
+    if (wasRevealing) setStatus('failed');
+  }, []);
+
+  const showSolution = useCallback(() => {
+    const current = problemRef.current;
+    const game = gameRef.current;
+    if (
+      !current ||
+      !game ||
+      solutionShown ||
+      solutionHintStage === 'opponent' ||
+      opponentTimerRef.current !== null ||
+      status === 'opponent' ||
+      status === 'loading' ||
+      status === 'idle'
+    ) {
+      return;
+    }
+
+    if (solutionHintStage === 'none' && status === 'solved') {
+      const replay = new Chess(current.fen);
+      gameRef.current = replay;
+      indexRef.current = 0;
+      setSolutionIndex(0);
+      setFen(replay.fen());
+    }
+    let action: ReturnType<typeof getSolutionRevealAction>;
+    try {
+      action = getSolutionRevealAction(current.solution, indexRef.current, solutionHintStage);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Cannot reveal this solution.');
+      return;
+    }
+    if (action.kind === 'wait') return;
+    if (action.kind === 'complete') {
+      setError('No remaining solution move to show for this problem.');
+      return;
+    }
+
+    if (action.kind === 'piece') {
+      if (status === 'playing') {
+        if (lockedRef.current) return;
+        finish(false);
+        setStatus('revealing');
+      } else if (status === 'incorrect') {
+        if (!game.undo()) {
+          setError('Cannot undo the incorrect move before showing the solution.');
+          return;
+        }
+        finish(false);
+        setStatus('revealing');
+        setSolutionStartedFromIncorrect(true);
+        setFen(game.fen());
+      }
+      stopFeedbackTimer();
+      setFeedback(null);
+      setSolutionHintStage('piece');
+      return;
+    }
+
+    if (action.kind === 'arrow') {
+      setSolutionHintStage('arrow');
+      return;
+    }
+
+    const replayGame = gameRef.current;
+    const uci = action.move;
+    if (!replayGame) {
+      setError('Cannot play the next solution move for this problem.');
+      return;
+    }
+    let solverMove: Move;
+    try {
+      solverMove = moveUci(replayGame, uci);
+    } catch (cause) {
+      setError(cause instanceof Error ? `Cannot play solution move: ${cause.message}` : 'Cannot play solution move.');
+      return;
+    }
+    indexRef.current += 1;
+    setSolutionIndex(indexRef.current);
+    setFen(replayGame.fen());
+    setFeedback({ kind: 'correct', move: uci });
+    playSoundSequence(
+      getMoveSoundSequence({
+        move: solverMove,
+        isSelfMove: true,
+        isCheck: replayGame.isCheck(),
+        isCheckmate: replayGame.isCheckmate(),
+        isGameOver: replayGame.isGameOver(),
+      }),
+    );
+    if (indexRef.current >= current.solution.length) {
+      completeSolutionReveal(current, status === 'revealing');
+      stopFeedbackTimer();
+      feedbackTimerRef.current = window.setTimeout(() => {
+        feedbackTimerRef.current = null;
+        setFeedback(null);
+      }, FINAL_FEEDBACK_DURATION_MS);
+      return;
+    }
+
+    setSolutionHintStage('opponent');
+    opponentTimerRef.current = window.setTimeout(() => {
+      opponentTimerRef.current = null;
+      setFeedback(null);
+      const opponentUci = current.solution[indexRef.current];
+      if (!opponentUci) {
+        setError('Cannot find the next opponent move in this solution.');
+        return;
+      }
+      let opponentMove: Move;
+      try {
+        opponentMove = moveUci(replayGame, opponentUci);
+      } catch (cause) {
+        setError(
+          cause instanceof Error ? `Cannot play solution reply: ${cause.message}` : 'Cannot play solution reply.',
+        );
+        return;
+      }
+      if (activeRef.current) {
+        playSoundSequence(
+          getMoveSoundSequence({
+            move: opponentMove,
+            isSelfMove: false,
+            isCheck: replayGame.isCheck(),
+            isCheckmate: replayGame.isCheckmate(),
+            isGameOver: replayGame.isGameOver(),
+          }),
+        );
+      }
+      indexRef.current += 1;
+      setSolutionIndex(indexRef.current);
+      setFen(replayGame.fen());
+      if (indexRef.current >= current.solution.length) completeSolutionReveal(current, status === 'revealing');
+      else setSolutionHintStage('none');
+    }, OPPONENT_MOVE_DELAY_MS);
+  }, [completeSolutionReveal, finish, playSoundSequence, solutionHintStage, solutionShown, status, stopFeedbackTimer]);
 
   const resetSavedProgress = useCallback(() => {
     const empty = createProblemStats();
@@ -488,6 +623,8 @@ function useProblemsController(active: boolean) {
     feedback,
     solutionShown,
     solutionSan,
+    solutionHintStage,
+    solutionStartedFromIncorrect,
     loadNext,
     tryMove,
     redo,

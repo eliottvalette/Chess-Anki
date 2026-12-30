@@ -46,12 +46,16 @@ export function ProblemsPanel() {
     mistakes,
     solutionShown,
     solutionSan,
+    solutionHintStage,
+    solutionStartedFromIncorrect,
     loadNext,
     redo,
     skip,
     showSolution,
   } = useProblems();
   const finished = status === 'solved' || status === 'failed';
+  const solutionActionLabel =
+    solutionHintStage === 'piece' ? 'Show arrow' : solutionHintStage === 'arrow' ? 'Play move' : 'Show solution';
   const solvedPercent = stats.attempted > 0 ? (stats.solved / stats.attempted) * 100 : 0;
   const totalMoves = problem ? Math.ceil(problem.solution.length / 2) : 0;
   const completedMoves = Math.ceil(solutionIndex / 2);
@@ -157,7 +161,13 @@ export function ProblemsPanel() {
                     status === 'opponent' ? 'text-(--positive)' : status === 'incorrect' ? 'text-(--danger)' : undefined
                   }
                 >
-                  {status === 'opponent' ? 'Correct' : status === 'incorrect' ? 'Incorrect' : 'Your move'}
+                  {status === 'opponent'
+                    ? 'Correct'
+                    : status === 'incorrect'
+                      ? 'Incorrect'
+                      : status === 'revealing'
+                        ? 'Solution'
+                        : 'Your move'}
                 </span>
                 <span className="tabular-nums">
                   {completedMoves}/{totalMoves} moves
@@ -182,23 +192,43 @@ export function ProblemsPanel() {
                   </div>
                 </div>
               )}
-              {status === 'incorrect' ? (
+              {status === 'incorrect' || (status === 'revealing' && solutionStartedFromIncorrect) ? (
                 <div className="grid grid-cols-2 gap-2">
-                  <PanelActionButton onClick={redo} variant="danger">
-                    Redo
-                  </PanelActionButton>
-                  <PanelActionButton onClick={showSolution} variant="accent">
-                    Show solution
+                  {status === 'incorrect' ? (
+                    <PanelActionButton onClick={redo} variant="danger">
+                      Redo
+                    </PanelActionButton>
+                  ) : (
+                    <PanelActionButton onClick={() => void loadNext()} variant="neutral">
+                      Next problem
+                    </PanelActionButton>
+                  )}
+                  <PanelActionButton
+                    disabled={solutionHintStage === 'opponent'}
+                    onClick={showSolution}
+                    variant="accent"
+                  >
+                    {solutionActionLabel}
                   </PanelActionButton>
                 </div>
               ) : (
                 <div className="flex w-full flex-col gap-2">
-                  <PanelActionButton disabled={status !== 'playing'} onClick={showSolution} variant="accent">
-                    Show solution
+                  <PanelActionButton
+                    disabled={status === 'opponent' || solutionHintStage === 'opponent'}
+                    onClick={showSolution}
+                    variant="accent"
+                  >
+                    {solutionActionLabel}
                   </PanelActionButton>
-                  <PanelActionButton disabled={status !== 'playing'} onClick={skip} variant="neutral">
-                    Skip
-                  </PanelActionButton>
+                  {status === 'revealing' ? (
+                    <PanelActionButton onClick={() => void loadNext()} variant="neutral">
+                      Next problem
+                    </PanelActionButton>
+                  ) : (
+                    <PanelActionButton disabled={status !== 'playing'} onClick={skip} variant="neutral">
+                      Skip
+                    </PanelActionButton>
+                  )}
                 </div>
               )}
             </>
@@ -245,8 +275,8 @@ export function ProblemsPanel() {
                 Next problem
               </PanelActionButton>
               {!solutionShown && (
-                <PanelActionButton onClick={showSolution} variant="accent">
-                  Show solution
+                <PanelActionButton disabled={solutionHintStage === 'opponent'} onClick={showSolution} variant="accent">
+                  {solutionActionLabel}
                 </PanelActionButton>
               )}
               {solutionShown && (

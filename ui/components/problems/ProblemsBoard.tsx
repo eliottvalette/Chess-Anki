@@ -15,8 +15,18 @@ const Chessboard = dynamic(() => import('@/components/chessboard-client'), { ssr
 const EMPTY_BOARD_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 
 export function ProblemsBoard() {
-  const { problem, problemNumber, fen, status, elapsedMs, solutionIndex, solutionShown, feedback, tryMove } =
-    useProblems();
+  const {
+    problem,
+    problemNumber,
+    fen,
+    status,
+    elapsedMs,
+    solutionIndex,
+    solutionShown,
+    solutionHintStage,
+    feedback,
+    tryMove,
+  } = useProblems();
   const [orientationChoice, setOrientationChoice] = useState<{
     problemNumber: number;
     orientation: 'white' | 'black';
@@ -53,6 +63,10 @@ export function ProblemsBoard() {
     () => (status === 'playing' && selectedSquare ? getLegalMoveSquareStyles(game, selectedSquare as Square) : {}),
     [game, selectedSquare, status],
   );
+  const hintMove =
+    problem && !solutionShown && (solutionHintStage === 'piece' || solutionHintStage === 'arrow')
+      ? (problem.solution[solutionIndex] ?? null)
+      : null;
   const squareStyles = useMemo(() => {
     if (!problem) return legalMoveStyles;
     const lastMove = getProblemBoardMove(problem, solutionIndex, solutionShown);
@@ -67,12 +81,19 @@ export function ProblemsBoard() {
             boxShadow: 'inset 0 0 0 2px color-mix(in srgb, var(--danger) 58%, transparent)',
           }
       : null;
-    return {
+    const styles = {
       [feedback ? feedback.move.slice(0, 2) : lastMove.slice(0, 2)]: feedbackStyle ?? DEFAULT_LAST_MOVE_STYLE,
       [feedback ? feedback.move.slice(2, 4) : lastMove.slice(2, 4)]: feedbackStyle ?? DEFAULT_LAST_MOVE_STYLE,
       ...legalMoveStyles,
     };
-  }, [feedback, legalMoveStyles, problem, solutionIndex, solutionShown]);
+    if (hintMove) {
+      styles[hintMove.slice(0, 2)] = {
+        backgroundColor: 'color-mix(in srgb, var(--accent) 32%, transparent)',
+        boxShadow: 'inset 0 0 0 3px var(--accent)',
+      };
+    }
+    return styles;
+  }, [feedback, hintMove, legalMoveStyles, problem, solutionIndex, solutionShown]);
   const solverColor = problem && new Chess(problem.fen).turn() === 'b' ? 'black' : 'white';
   const orientation = orientationChoice?.problemNumber === problemNumber ? orientationChoice.orientation : solverColor;
   const feedbackPlacement = feedback ? getBoardSquareCenter(feedback.move.slice(2, 4), orientation, boardWidth) : null;
@@ -134,12 +155,16 @@ export function ProblemsBoard() {
         targetSquare ? submitMove(sourceSquare, targetSquare) : false,
       onSquareClick,
       squareStyles,
+      arrows:
+        solutionHintStage === 'arrow' && hintMove
+          ? [{ startSquare: hintMove.slice(0, 2), endSquare: hintMove.slice(2, 4), color: 'var(--accent)' }]
+          : [],
       lightSquareStyle: { backgroundColor: 'var(--board-light)' },
       darkSquareStyle: { backgroundColor: 'var(--board-dark)' },
       animationDurationInMs: 180,
       showNotation: true,
     }),
-    [boardWidth, fen, onSquareClick, orientation, squareStyles, submitMove],
+    [boardWidth, fen, hintMove, onSquareClick, orientation, solutionHintStage, squareStyles, submitMove],
   );
 
   return (
@@ -166,7 +191,9 @@ export function ProblemsBoard() {
           </div>
           <div className="relative" style={{ width: boardWidth, height: boardWidth }}>
             {problem && fen ? (
-              <Chessboard key={problemNumber} options={boardOptions} />
+              <div data-problems-board>
+                <Chessboard key={problemNumber} options={boardOptions} />
+              </div>
             ) : (
               <div className="absolute inset-0 rounded-sm bg-(--surface)" />
             )}
