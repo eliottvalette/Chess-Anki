@@ -59,8 +59,8 @@ export function ProblemsBoard() {
     const feedbackStyle = feedback
       ? feedback.kind === 'correct'
         ? {
-            backgroundColor: 'color-mix(in srgb, var(--accent-strong) 82%, transparent)',
-            boxShadow: 'inset 0 0 0 2px var(--accent-strong)',
+            backgroundColor: 'color-mix(in srgb, var(--positive) 82%, transparent)',
+            boxShadow: 'inset 0 0 0 2px var(--positive)',
           }
         : {
             backgroundColor: 'color-mix(in srgb, var(--danger) 38%, transparent)',
@@ -134,8 +134,8 @@ export function ProblemsBoard() {
         targetSquare ? submitMove(sourceSquare, targetSquare) : false,
       onSquareClick,
       squareStyles,
-      lightSquareStyle: { backgroundColor: '#B8C8AA' },
-      darkSquareStyle: { backgroundColor: '#173126' },
+      lightSquareStyle: { backgroundColor: 'var(--board-light)' },
+      darkSquareStyle: { backgroundColor: 'var(--board-dark)' },
       animationDurationInMs: 180,
       showNotation: true,
     }),
@@ -173,7 +173,7 @@ export function ProblemsBoard() {
             {feedback && feedbackPlacement && (
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute z-10 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.35)] ${feedback.kind === 'correct' ? 'bg-(--accent-strong)' : 'bg-(--danger)'}`}
+                className={`pointer-events-none absolute z-10 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.35)] ${feedback.kind === 'correct' ? 'bg-(--positive)' : 'bg-(--danger)'}`}
                 style={{
                   left: feedbackPlacement.left,
                   top: feedbackPlacement.top,
@@ -185,7 +185,7 @@ export function ProblemsBoard() {
                   <svg aria-hidden="true" className="h-3/5 w-3/5" fill="none" viewBox="0 0 24 24">
                     <path
                       d="m4 12 5 5L20 6"
-                      stroke="#050B08"
+                      stroke="var(--on-accent)"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       strokeWidth="3"
@@ -193,13 +193,13 @@ export function ProblemsBoard() {
                   </svg>
                 ) : (
                   <svg aria-hidden="true" className="h-3/5 w-3/5" fill="none" viewBox="0 0 24 24">
-                    <path d="M5 5 19 19M19 5 5 19" stroke="#050B08" strokeLinecap="round" strokeWidth="3" />
+                    <path d="M5 5 19 19M19 5 5 19" stroke="var(--on-accent)" strokeLinecap="round" strokeWidth="3" />
                   </svg>
                 )}
               </span>
             )}
             {!problem && (
-              <div className="absolute inset-0 flex items-center justify-center bg-[rgba(5,12,9,0.74)] text-sm text-(--text-soft)">
+              <div className="absolute inset-0 flex items-center justify-center bg-(--scrim) text-sm text-(--text-soft)">
                 {status === 'loading' ? 'Loading problem…' : null}
               </div>
             )}
@@ -207,7 +207,7 @@ export function ProblemsBoard() {
               <div aria-hidden="true" className="absolute inset-0 z-10 cursor-wait" />
             )}
             {promotion && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center bg-[rgba(5,12,9,0.78)]">
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-(--scrim)">
                 <div className="rounded-xl border border-(--border) bg-(--surface-strong) p-4 shadow-xl">
                   <p className="mb-3 text-center text-sm text-(--text)">Choose promotion</p>
                   <div className="flex gap-2">

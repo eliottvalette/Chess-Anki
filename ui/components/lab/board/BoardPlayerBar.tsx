@@ -32,19 +32,15 @@ export function BoardPlayerBar({ player }: { player: BoardPlayerSummary }) {
         )}
       </span>
       <span className="min-w-0 flex items-baseline gap-[6px]">
-        <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] text-[rgba(245,248,255,0.92)]">
+        <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[14px] text-(--text)">
           {player.name}
         </span>
-        {player.elo ? (
-          <span className="flex-[0_0_auto] text-[12px] text-[rgba(245,248,255,0.42)]">({player.elo})</span>
-        ) : null}
+        {player.elo ? <span className="flex-[0_0_auto] text-[12px] text-(--text-muted)">({player.elo})</span> : null}
       </span>
-      <span className="min-w-0 flex-[1_1_auto] flex items-center justify-start gap-[1px] overflow-hidden text-[rgba(226,232,240,0.7)]">
+      <span className="min-w-0 flex-[1_1_auto] flex items-center justify-start gap-[1px] overflow-hidden text-(--text-soft)">
         {renderCapturedPieces(player)}
         {player.materialAdvantage > 0 ? (
-          <span className="flex-[0_0_auto] ml-[7px] text-[12px] text-[rgba(245,248,255,0.42)]">
-            +{player.materialAdvantage}
-          </span>
+          <span className="flex-[0_0_auto] ml-[7px] text-[12px] text-(--text-muted)">+{player.materialAdvantage}</span>
         ) : null}
       </span>
     </div>

@@ -2,15 +2,15 @@ import type { Chess, Square } from 'chess.js';
 import type { CSSProperties } from 'react';
 
 export const DEFAULT_LAST_MOVE_STYLE = {
-  backgroundColor: 'rgba(214, 182, 109, 0.20)',
-  boxShadow: 'inset 0 0 0 2px rgba(214, 182, 109, 0.45)',
+  backgroundColor: 'color-mix(in srgb, var(--warning) 20%, transparent)',
+  boxShadow: 'inset 0 0 0 2px color-mix(in srgb, var(--warning) 45%, transparent)',
 } satisfies CSSProperties;
 
 export function getLegalMoveSquareStyles(game: Chess, square: Square): Record<string, CSSProperties> {
   const styles: Record<string, CSSProperties> = {
     [square]: {
-      boxShadow: 'inset 0 0 0 3px rgba(152, 184, 255, 0.9)',
-      backgroundColor: 'rgba(152, 184, 255, 0.18)',
+      boxShadow: 'inset 0 0 0 3px color-mix(in srgb, var(--accent) 90%, transparent)',
+      backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)',
     },
   };
 
@@ -19,7 +19,7 @@ export function getLegalMoveSquareStyles(game: Chess, square: Square): Record<st
       ? {
           boxShadow: 'inset 0 0 0 2px rgba(242, 243, 245, 0.34)',
           background:
-            'radial-gradient(circle, rgba(152, 184, 255, 0.28) 0%, rgba(152, 184, 255, 0.08) 54%, transparent 56%)',
+            'radial-gradient(circle, color-mix(in srgb, var(--accent) 28%, transparent) 0%, color-mix(in srgb, var(--accent) 8%, transparent) 54%, transparent 56%)',
         }
       : {
           background:

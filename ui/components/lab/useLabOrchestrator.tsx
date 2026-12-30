@@ -1748,9 +1748,9 @@ export function useLabOrchestrator() {
     .join(' ');
 
   const pageStyle = {
-    backgroundColor: '#050B08',
+    backgroundColor: 'var(--app-bg)',
     backgroundImage:
-      'radial-gradient(circle at 42% 45%, rgba(168, 216, 160, 0.08), transparent 42%), linear-gradient(90deg, rgba(3, 8, 6, 0.88) 0%, rgba(3, 8, 6, 0.62) 45%, rgba(3, 8, 6, 0.86) 100%), url("/bg-forest.png")',
+      'radial-gradient(circle at 42% 45%, rgba(80, 163, 205, 0.14), transparent 42%), linear-gradient(90deg, rgba(2, 10, 23, 0.93) 0%, rgba(4, 17, 33, 0.72) 45%, rgba(2, 10, 23, 0.9) 100%), url("/bg-forest.png")',
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     backgroundAttachment: 'scroll',

@@ -152,7 +152,7 @@ export function DrillFeedbackBlock({ deckFeedback }: { deckFeedback: DeckFeedbac
 
   return (
     <div
-      className={`${'flex flex-col gap-[5px] rounded-[8px] px-[10px] py-[9px] text-[12px] text-(--text) text-(--text-muted) px-[10px] py-[8px] text-[11px] leading-[1.35] block overflow-visible transition-[border-color,background-color,color] duration-200 ease-out'} ${deckFeedback.pending ? 'border border-solid border-[rgba(226,238,220,0.08)] bg-[rgba(241,245,234,0.035)]' : deckFeedback.correct ? 'border border-solid border-[rgba(138,227,193,0.38)] bg-[rgba(56,148,115,0.14)]' : 'border border-solid border-[rgba(225,120,120,0.18)] bg-[rgba(225,120,120,0.07)]'}`}
+      className={`${'flex flex-col gap-[5px] rounded-[8px] px-[10px] py-[9px] text-[12px] text-(--text) text-(--text-muted) px-[10px] py-[8px] text-[11px] leading-[1.35] block overflow-visible transition-[border-color,background-color,color] duration-200 ease-out'} ${deckFeedback.pending ? 'border border-solid border-[rgba(212,230,247,0.08)] bg-[rgba(244,248,252,0.035)]' : deckFeedback.correct ? 'border border-solid border-(--positive-border) bg-(--positive-bg)' : 'border border-solid border-(--danger-border) bg-(--danger-bg)'}`}
     >
       <strong>{deckFeedback.pending ? 'Checking eval' : deckFeedback.correct ? 'Best move' : 'Miss'}</strong>
       <span>
@@ -179,15 +179,15 @@ function LinesLoadingIndicator({ browsePly, kind }: { browsePly: number; kind: L
   return (
     <div
       aria-live="polite"
-      className="relative flex min-h-[38px] items-center gap-2.5 overflow-hidden rounded-md border border-[rgba(168,216,160,0.16)] bg-[rgba(168,216,160,0.055)] px-3 text-[12px] text-(--text-soft)"
+      className="relative flex min-h-[38px] items-center gap-2.5 overflow-hidden rounded-md border border-[rgba(117,219,234,0.16)] bg-[rgba(117,219,234,0.055)] px-3 text-[12px] text-(--text-soft)"
       role="status"
     >
       <span
         aria-hidden="true"
-        className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-[rgba(168,216,160,0.22)] border-t-[#A8D8A0]"
+        className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-[rgba(117,219,234,0.22)] border-t-(--accent)"
       />
       <span>{formatLinesLoadingStatus({ kind, browsePly, elapsedSeconds })}</span>
-      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px animate-pulse bg-[rgba(168,216,160,0.72)]" />
+      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-px animate-pulse bg-[rgba(117,219,234,0.72)]" />
     </div>
   );
 }
@@ -373,11 +373,11 @@ export const LinesPanel = memo(function LinesPanel({
   }, [activeNodeId, activeTree, forkCoverage]);
 
   const browseFilters = (
-    <div className="grid grid-cols-3 gap-3 border-b border-[rgba(226,238,220,0.06)] pb-4 mb-2">
+    <div className="grid grid-cols-3 gap-3 border-b border-[rgba(212,230,247,0.06)] pb-4 mb-2">
       <label className="col-span-1 flex min-w-0 flex-col gap-1">
         <span className="text-[10px] font-normal text-(--text-soft)">Min ply</span>
         <input
-          className={`w-full min-w-0 box-border min-h-[32px] border-0 rounded-[6px] bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-2 py-0 text-[13px] text-(--text) outline-none transition-[background-color] duration-150  ${positionFilterActive ? 'cursor-not-allowed opacity-50' : ''}`}
+          className={`w-full min-w-0 box-border min-h-[32px] border-0 rounded-[6px] bg-(--field-bg) border border-(--border) focus:border-(--accent)/50 focus:ring-[3px] focus:ring-(--accent)/10 px-2 py-0 text-[13px] text-(--text) outline-none transition-[background-color] duration-150  ${positionFilterActive ? 'cursor-not-allowed opacity-50' : ''}`}
           disabled={positionFilterActive}
           id="filter-min-forced-plies"
           min={1}
@@ -390,7 +390,7 @@ export const LinesPanel = memo(function LinesPanel({
         <span className="text-[10px] font-normal text-(--text-soft)">Color sort</span>
         <fieldset
           aria-label="Color sort"
-          className="m-0 grid min-h-[32px] min-w-0 grid-cols-2 gap-1 rounded-[6px] border border-[rgba(226,238,220,0.10)] bg-[rgba(2,8,5,0.42)] p-1"
+          className="m-0 grid min-h-[32px] min-w-0 grid-cols-2 gap-1 rounded-[6px] border border-(--border) bg-(--field-bg) p-1"
         >
           {(['white', 'black'] as const).map((side) => {
             const selected = trainSide === side;
@@ -400,8 +400,8 @@ export const LinesPanel = memo(function LinesPanel({
                 aria-pressed={selected}
                 className={`min-w-0 rounded-[4px] border-0 px-2 text-[12px] transition-[background-color,color] duration-150 ${
                   selected
-                    ? 'bg-[rgba(152,184,255,0.12)] font-medium text-[#A8D8A0]'
-                    : 'bg-transparent font-normal text-(--text-soft) hover:bg-[rgba(168,216,160,0.045)] hover:text-[rgba(241,245,234,0.85)]'
+                    ? 'bg-(--selection-bg) font-medium text-(--accent)'
+                    : 'bg-transparent font-normal text-(--text-soft) hover:bg-[rgba(117,219,234,0.045)] hover:text-(--text)'
                 }`}
                 key={side}
                 onClick={() => onChangeTrainSide(side)}
@@ -419,7 +419,7 @@ export const LinesPanel = memo(function LinesPanel({
   return (
     <>
       {actionError ? (
-        <p role="alert" className="m-0 text-sm leading-[1.45] text-[#E17878]">
+        <p role="alert" className="m-0 text-sm leading-[1.45] text-(--danger)">
           {actionError}
         </p>
       ) : null}
@@ -442,7 +442,7 @@ export const LinesPanel = memo(function LinesPanel({
             </label>
             <input
               id="lines-chesscom-username"
-              className="box-border min-h-[40px] w-full rounded-[6px] border border-[rgba(226,238,220,0.10)] bg-[rgba(2,8,5,0.42)] px-3 text-[14px] text-(--text) outline-none focus:border-(--accent)"
+              className="box-border min-h-[40px] w-full rounded-[6px] border border-(--border) bg-(--field-bg) px-3 text-[14px] text-(--text) outline-none focus:border-(--accent)"
               value={chesscomUsername}
               onChange={(event) => onChesscomUsernameChange(event.target.value)}
               autoComplete="off"
@@ -497,8 +497,8 @@ export const LinesPanel = memo(function LinesPanel({
                   {filteredTrees.map((tree) => {
                     const isSelected = tree.id === activeTreeId;
                     const itemBackground = isSelected
-                      ? 'bg-[rgba(168,216,160,0.08)]'
-                      : 'bg-[rgba(168,216,160,0.025)] hover:bg-[rgba(168,216,160,0.045)]';
+                      ? 'bg-[rgba(117,219,234,0.08)]'
+                      : 'bg-[rgba(117,219,234,0.025)] hover:bg-[rgba(117,219,234,0.045)]';
                     const evalFillPercent =
                       tree.openingEvalCp == null ? null : formatOpeningEvalFillPercent(tree.openingEvalCp);
                     const outcomeBar = formatSideOutcomeBar(tree, trainSide, checkpointLoading);
@@ -506,7 +506,7 @@ export const LinesPanel = memo(function LinesPanel({
 
                     return (
                       <button
-                        className={`relative flex w-full min-w-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-none border-b border-[rgba(226,238,220,0.04)] px-2 py-2.5 text-left transition-[background-color] duration-150 ${itemBackground}`}
+                        className={`relative flex w-full min-w-0 cursor-pointer flex-col gap-1 overflow-hidden rounded-none border-b border-[rgba(212,230,247,0.04)] px-2 py-2.5 text-left transition-[background-color] duration-150 ${itemBackground}`}
                         key={tree.id}
                         onClick={() => onSelectTree(tree.id)}
                         onContextMenu={(event) => {
@@ -518,7 +518,7 @@ export const LinesPanel = memo(function LinesPanel({
                       >
                         <OutcomeBar bar={outcomeBar} position="top" />
                         <span className="flex min-w-0 items-start justify-between gap-2.5 w-full">
-                          <strong className="min-w-0 text-[14px] font-normal leading-[1.25] text-[rgba(241,245,234,0.88)] wrap-anywhere">
+                          <strong className="min-w-0 text-[14px] font-normal leading-[1.25] text-(--text) wrap-anywhere">
                             {formatLinesTreeTitle(tree)}
                           </strong>
                           <span className="flex-none text-[11px] font-normal leading-none text-(--text-soft)">
@@ -578,10 +578,10 @@ export const LinesPanel = memo(function LinesPanel({
                 <p className="m-0 text-[10px] font-medium uppercase tracking-[0.08em] text-(--text-muted)">
                   Your color
                 </p>
-                <div className="flex w-full items-stretch gap-2 bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] rounded-[6px] p-1">
+                <div className="flex w-full items-stretch gap-2 bg-(--field-bg) border border-(--border) focus:border-(--accent)/50 focus:ring-[3px] focus:ring-(--accent)/10 rounded-[6px] p-1">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <button
-                      className={`${trainSide === 'white' ? 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(152,184,255,0.1)] px-2 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,color] duration-150 w-full' : 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(168,216,160,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.045)] hover:text-[rgba(241,245,234,0.85)] w-full'}`}
+                      className={`${trainSide === 'white' ? 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-(--selection-bg) px-2 text-[13px] font-medium text-(--accent) transition-[background-color,color] duration-150 w-full' : 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(117,219,234,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.045)] hover:text-(--text) w-full'}`}
                       onClick={() => onChangeTrainSide('white')}
                       disabled={studyPreparing}
                       title={whiteOutcomeBar.title}
@@ -593,7 +593,7 @@ export const LinesPanel = memo(function LinesPanel({
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <button
-                      className={`${trainSide === 'black' ? 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(152,184,255,0.1)] px-2 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,color] duration-150 w-full' : 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(168,216,160,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.045)] hover:text-[rgba(241,245,234,0.85)] w-full'}`}
+                      className={`${trainSide === 'black' ? 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-(--selection-bg) px-2 text-[13px] font-medium text-(--accent) transition-[background-color,color] duration-150 w-full' : 'box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(117,219,234,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.045)] hover:text-(--text) w-full'}`}
                       onClick={() => onChangeTrainSide('black')}
                       disabled={studyPreparing}
                       title={blackOutcomeBar.title}
@@ -611,28 +611,26 @@ export const LinesPanel = memo(function LinesPanel({
                 </p>
                 <div className="flex w-full items-stretch gap-2">
                   <button
-                    className="box-border flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[6px] border border-transparent bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-3 py-1 text-center transition-[background-color] duration-150 hover:bg-[rgba(138,227,193,0.12)]"
+                    className="box-border flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[6px] border border-transparent bg-(--field-bg) border border-(--border) focus:border-(--accent)/50 focus:ring-[3px] focus:ring-(--accent)/10 px-3 py-1 text-center transition-[background-color] duration-150 hover:bg-(--positive-bg)"
                     onClick={onStartLearn}
                     disabled={studyPreparing || actionLoading}
                     type="button"
                   >
-                    <span className="text-[13px] font-medium text-[#8AE3C1]">Learn line</span>
+                    <span className="text-[13px] font-medium text-(--positive)">Learn line</span>
                     {studyReady ? (
-                      <span className="text-[10px] text-[rgba(241,245,234,0.42)]">
+                      <span className="text-[10px] text-(--text-muted)">
                         {learnLineCount} {learnLineCount === 1 ? 'line' : 'lines'}
                       </span>
                     ) : null}
                   </button>
                   <button
-                    className="box-border flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[6px] border border-transparent bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-3 py-1 text-center transition-[background-color] duration-150 hover:bg-[rgba(168,216,160,0.12)] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="box-border flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[6px] border border-transparent bg-(--field-bg) border border-(--border) focus:border-(--accent)/50 focus:ring-[3px] focus:ring-(--accent)/10 px-3 py-1 text-center transition-[background-color] duration-150 hover:bg-[rgba(117,219,234,0.12)] disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={studyPreparing || actionLoading}
                     onClick={onStartReview}
                     type="button"
                   >
-                    <span className="text-[13px] font-medium text-[#A8D8A0]">Review</span>
-                    {studyReady ? (
-                      <span className="text-[10px] text-[rgba(241,245,234,0.42)]">{reviewDueCount} due</span>
-                    ) : null}
+                    <span className="text-[13px] font-medium text-(--accent)">Review</span>
+                    {studyReady ? <span className="text-[10px] text-(--text-muted)">{reviewDueCount} due</span> : null}
                   </button>
                 </div>
                 {studyPreparing ? (
@@ -647,7 +645,7 @@ export const LinesPanel = memo(function LinesPanel({
                     Max study ply (0 = all)
                   </span>
                   <input
-                    className="w-[80px] min-w-0 box-border min-h-[32px] border-0 rounded-[6px] bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-2 py-0 text-[13px] text-right text-(--text) outline-none transition-[background-color] duration-150  disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-[80px] min-w-0 box-border min-h-[32px] border-0 rounded-[6px] bg-(--field-bg) border border-(--border) focus:border-(--accent)/50 focus:ring-[3px] focus:ring-(--accent)/10 px-2 py-0 text-[13px] text-right text-(--text) outline-none transition-[background-color] duration-150  disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={inSession || studyPreparing}
                     id="learn-max-ply"
                     min={0}
@@ -660,7 +658,7 @@ export const LinesPanel = memo(function LinesPanel({
             </div>
           ) : null}
           <button
-            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-[rgba(168,216,160,0.22)] bg-[rgba(168,216,160,0.08)] px-3 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,border-color] duration-150 hover:border-[rgba(168,216,160,0.38)] hover:bg-[rgba(168,216,160,0.14)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-[rgba(117,219,234,0.22)] bg-[rgba(117,219,234,0.08)] px-3 text-[13px] font-medium text-(--accent) transition-[background-color,border-color] duration-150 hover:border-[rgba(117,219,234,0.38)] hover:bg-[rgba(117,219,234,0.14)] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!canOpenInReview || (graphReadOnly && deckPlaybackBusy)}
             onClick={onOpenInReview}
             type="button"
@@ -668,7 +666,7 @@ export const LinesPanel = memo(function LinesPanel({
             Review
           </button>
           <button
-            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border-0 bg-[rgba(241,245,234,0.04)] px-3 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(241,245,234,0.12)] hover:text-(--text)"
+            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border-0 bg-[rgba(244,248,252,0.04)] px-3 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(244,248,252,0.12)] hover:text-(--text)"
             onClick={() => void handleCopyStudyDebug()}
             type="button"
           >
@@ -676,7 +674,7 @@ export const LinesPanel = memo(function LinesPanel({
           </button>
           {showNextLearnBranch ? (
             <button
-              className="box-border flex min-h-[48px] w-full shrink-0 items-center justify-center rounded-[10px] border border-[rgba(138,227,193,0.52)] bg-[rgba(56,148,115,0.34)] px-4 text-sm font-medium text-[#d8f8ec] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-[border-color,background-color] duration-150 hover:border-[rgba(138,227,193,0.72)] hover:bg-[rgba(56,148,115,0.48)]"
+              className="box-border flex min-h-[48px] w-full shrink-0 items-center justify-center rounded-[10px] border border-(--positive-border) bg-(--positive)/30 px-4 text-sm font-medium text-(--text) shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-[border-color,background-color] duration-150 hover:border-(--positive)/70 hover:bg-(--positive)/40"
               onClick={onNextLearnBranch}
               disabled={studyPreparing}
               type="button"
@@ -684,13 +682,13 @@ export const LinesPanel = memo(function LinesPanel({
               Next branch
             </button>
           ) : learnBranchComplete && !showNextLearnBranch ? (
-            <p className="m-0 shrink-0 rounded-[10px] border border-[rgba(138,227,193,0.28)] bg-[rgba(56,148,115,0.12)] px-3 py-2 text-xs text-[#d8f8ec]">
+            <p className="m-0 shrink-0 rounded-[10px] border border-(--positive-border) bg-(--positive-bg) px-3 py-2 text-xs text-(--text)">
               Branch complete.
             </p>
           ) : null}
 
           <section
-            className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-xl border border-(--border-soft) bg-(--surface) p-[15px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-lg backdrop-saturate-[1.16] transition-[border-color,background-color,box-shadow] duration-200 ease-out ${drillActive ? (deckFeedback?.correct ? 'border border-[rgba(138,227,193,0.38)] bg-[rgba(56,148,115,0.14)]' : deckFeedback?.pending === false ? 'border border-[rgba(225,120,120,0.18)] bg-[rgba(225,120,120,0.07)]' : 'border border-[rgba(226,238,220,0.08)] bg-[rgba(241,245,234,0.035)]') : ''}`}
+            className={`relative flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-xl border border-(--border-soft) bg-(--surface) p-[15px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-lg backdrop-saturate-[1.16] transition-[border-color,background-color,box-shadow] duration-200 ease-out ${drillActive ? (deckFeedback?.correct ? 'border border-(--positive-border) bg-(--positive-bg)' : deckFeedback?.pending === false ? 'border border-(--danger-border) bg-(--danger-bg)' : 'border border-[rgba(212,230,247,0.08)] bg-[rgba(244,248,252,0.035)]') : ''}`}
           >
             <div className="flex min-w-0 shrink-0 items-center justify-between gap-2.5">
               <div className="flex min-w-0 flex-col gap-1">
@@ -701,8 +699,8 @@ export const LinesPanel = memo(function LinesPanel({
                   <span
                     className={`inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                       linesStudyMode === 'learn'
-                        ? 'border border-[rgba(138,227,193,0.42)] bg-[rgba(56,148,115,0.2)] text-[#d8f8ec]'
-                        : 'border border-[rgba(168,216,160,0.38)] bg-[rgba(168,216,160,0.18)] text-[#D9F2D1]'
+                        ? 'border border-(--positive-border) bg-(--positive)/20 text-(--text)'
+                        : 'border border-[rgba(117,219,234,0.38)] bg-[rgba(117,219,234,0.18)] text-(--text)'
                     }`}
                   >
                     {linesStudyMode === 'learn'
@@ -726,9 +724,9 @@ export const LinesPanel = memo(function LinesPanel({
               ) : null}
             </div>
 
-            <div className="relative min-h-0 flex-1 overflow-hidden rounded-[10px] border border-(--border) bg-[rgba(8,18,14,0.76)] [&_.react-flow]:size-full [&_.react-flow__pane]:cursor-grab [&_.react-flow__pane.dragging]:cursor-grabbing [&_.react-flow__viewport]:cursor-grab [&_.react-flow__edge-text]:fill-[#F1F5EA] [&_.react-flow__edge-text]:text-[11px] [&_.react-flow__edge-text]:font-normal [&_.react-flow__edge-textbg]:fill-[rgba(5,12,9,0.88)] [&_.react-flow__edge-textbg]:stroke-[rgba(226,238,220,0.18)] [&_.react-flow__edge-path]:stroke-[rgba(168,216,160,0.68)] [&_.react-flow__edge-path]:stroke-[1.7] [&_.react-flow__node-default]:p-0 [&_.react-flow__node-default]:text-(--text)">
+            <div className="relative min-h-0 flex-1 overflow-hidden rounded-[10px] border border-(--border) bg-[rgba(10,26,43,0.76)] [&_.react-flow]:size-full [&_.react-flow__pane]:cursor-grab [&_.react-flow__pane.dragging]:cursor-grabbing [&_.react-flow__viewport]:cursor-grab [&_.react-flow__edge-text]:fill-[#F4F8FC] [&_.react-flow__edge-text]:text-[11px] [&_.react-flow__edge-text]:font-normal [&_.react-flow__edge-textbg]:fill-[rgba(5,16,30,0.88)] [&_.react-flow__edge-textbg]:stroke-[rgba(212,230,247,0.18)] [&_.react-flow__edge-path]:stroke-[rgba(117,219,234,0.68)] [&_.react-flow__edge-path]:stroke-[1.7] [&_.react-flow__node-default]:p-0 [&_.react-flow__node-default]:text-(--text)">
               {deckPlaybackBusy && !inSession ? (
-                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[rgba(4,8,15,0.58)] text-sm text-(--text-muted)">
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-(--scrim) text-sm text-(--text-muted)">
                   Loading line...
                 </div>
               ) : null}
@@ -774,17 +772,17 @@ function OutcomeBar({ bar, position }: { bar: OutcomeBarModel; position?: 'top' 
   return (
     <span
       aria-hidden="true"
-      className={`${position === 'top' ? 'pointer-events-none absolute inset-x-0 top-0' : 'relative'} block h-0.5 w-full overflow-hidden rounded-full bg-[rgba(241,245,234,0.22)]`}
+      className={`${position === 'top' ? 'pointer-events-none absolute inset-x-0 top-0' : 'relative'} block h-0.5 w-full overflow-hidden rounded-full bg-[rgba(244,248,252,0.22)]`}
       title={bar.title}
     >
       {bar.hasPresence ? (
         <>
           <span
-            className="absolute left-0 top-0 block h-full bg-[rgba(88,188,121,0.92)]"
+            className="absolute left-0 top-0 block h-full bg-(--positive)"
             style={{ width: `${bar.positivePercent}%` }}
           />
           <span
-            className="absolute right-0 top-0 block h-full bg-[rgba(225,82,92,0.92)]"
+            className="absolute right-0 top-0 block h-full bg-(--danger)"
             style={{ width: `${bar.negativePercent}%` }}
           />
         </>
@@ -962,11 +960,11 @@ const OpeningTreeGraphNode = memo(function OpeningTreeGraphNode({ id, data }: No
         className={[
           'flex min-h-[58px] w-[156px] cursor-pointer flex-col justify-center gap-1 rounded-[10px] border px-2.5 py-2 text-left text-(--text) shadow-[0_8px_20px_rgba(0,0,0,0.24)] transition-[border-color,background-color,box-shadow] duration-200 ease-out [&_strong]:overflow-hidden [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-[13px] [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-[10px] font-normal text-(--text-soft)',
           selected
-            ? 'border-[rgba(168,216,160,0.42)] shadow-[0_8px_22px_rgba(0,0,0,0.28),0_0_0_2px_rgba(168,216,160,0.16)]'
-            : 'border-[rgba(226,238,220,0.075)]',
+            ? 'border-[rgba(117,219,234,0.42)] shadow-[0_8px_22px_rgba(0,0,0,0.28),0_0_0_2px_rgba(117,219,234,0.16)]'
+            : 'border-[rgba(212,230,247,0.075)]',
           isTrainTurn
-            ? 'border-[rgba(168,216,160,0.38)] bg-[rgba(168,216,160,0.18)]'
-            : 'border-[rgba(226,238,220,0.075)] bg-[rgba(8,18,14,0.76)]',
+            ? 'border-[rgba(117,219,234,0.38)] bg-[rgba(117,219,234,0.18)]'
+            : 'border-[rgba(212,230,247,0.075)] bg-[rgba(10,26,43,0.76)]',
           isWeak ? 'border-[rgba(255,176,84,0.36)] bg-[rgba(130,82,32,0.18)]' : '',
         ]
           .filter(Boolean)
@@ -1046,12 +1044,12 @@ function buildOpeningTreeGraphEdges(
       const forkEdgeStyle =
         drillActive && (isPlayed || isRemaining)
           ? {
-              stroke: isPlayed ? 'rgba(138, 227, 193, 0.95)' : 'rgba(152, 184, 255, 0.55)',
+              stroke: isPlayed ? 'var(--positive)' : 'color-mix(in srgb, var(--accent) 55%, transparent)',
               strokeWidth: isPlayed ? 2.8 : 2.2,
               opacity: isRemaining ? 1 : 0.72,
             }
           : edge.isEngineBest
-            ? { stroke: 'rgba(138, 227, 193, 0.95)', strokeWidth: 2.8 }
+            ? { stroke: 'var(--accent)', strokeWidth: 2.8 }
             : undefined;
 
       return {
@@ -1240,13 +1238,13 @@ export function AnalyzePanel({
             {movePairs.length ? `${movePairs.length} moves` : 'manual board'}
           </span>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-0 overflow-y-auto overflow-x-hidden rounded-xl border border-[rgba(214,226,244,0.12)] bg-[rgba(6,10,17,0.38)] pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-0 overflow-y-auto overflow-x-hidden rounded-xl border border-(--border) bg-(--surface-soft) pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {movePairs.length === 0 ? (
             <p className="text-[14px] leading-[1.45] text-(--text-muted) m-0">Play on the board or import a PGN.</p>
           ) : (
             <>
               <div
-                className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-0 min-h-[30px] px-[10px] py-0 border-b border-b-[rgba(214,226,244,0.1)] bg-[rgba(255,255,255,0.03)] text-(--text-soft) text-[11px] font-normal"
+                className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-0 min-h-[30px] px-[10px] py-0 border-b border-b-(--border) bg-[rgba(255,255,255,0.03)] text-(--text-soft) text-[11px] font-normal"
                 aria-hidden="true"
               >
                 <span />
@@ -1255,21 +1253,21 @@ export function AnalyzePanel({
               </div>
               {movePairs.map((pair) => (
                 <div
-                  className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] gap-0 items-center min-h-[42px] px-[10px] py-0 border-b border-b-[rgba(214,226,244,0.07)] border-b-0"
+                  className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] gap-0 items-center min-h-[42px] px-[10px] py-0 border-b border-b-(--border-soft) border-b-0"
                   key={pair.moveNumber}
                 >
                   <span className="text-[14px] leading-[1.45] text-[13px] font-normal text-(--text-soft)">
                     {pair.moveNumber}.
                   </span>
                   <button
-                    className={`${'min-w-0 min-h-[42px] grid grid-cols-[1.5em_0.72em_minmax(0,1fr)] items-center px-[12px] py-0 border-0 rounded-none bg-transparent text-(--text) text-[15px] font-normal text-left overflow-hidden text-ellipsis whitespace-nowrap shadow-[none] bg-[rgba(255,255,255,0.035)] op-34'} ${historyIndex === pair.whitePly ? 'bg-[rgba(198,215,255,0.14)] text-(--accent-strong) shadow-[inset_0_-2px_0_rgba(198,215,255,0.7)]' : ''}`}
+                    className={`${'min-w-0 min-h-[42px] grid grid-cols-[1.5em_0.72em_minmax(0,1fr)] items-center px-[12px] py-0 border-0 rounded-none bg-transparent text-(--text) text-[15px] font-normal text-left overflow-hidden text-ellipsis whitespace-nowrap shadow-[none] bg-[rgba(255,255,255,0.035)] op-34'} ${historyIndex === pair.whitePly ? 'bg-(--selection-bg) text-(--accent-strong) shadow-[inset_0_-2px_0_var(--accent)]' : ''}`}
                     onClick={() => jumpToIndex(pair.whitePly)}
                     type="button"
                   >
                     {pair.white ? renderMoveFigurine(pair.white.san) : '...'}
                   </button>
                   <button
-                    className={`${'min-w-0 min-h-[42px] grid grid-cols-[1.5em_0.72em_minmax(0,1fr)] items-center px-[12px] py-0 border-0 rounded-none bg-transparent text-(--text) text-[15px] font-normal text-left overflow-hidden text-ellipsis whitespace-nowrap shadow-[none] bg-[rgba(255,255,255,0.035)] op-34'} ${historyIndex === pair.blackPly ? 'bg-[rgba(198,215,255,0.14)] text-(--accent-strong) shadow-[inset_0_-2px_0_rgba(198,215,255,0.7)]' : ''}`}
+                    className={`${'min-w-0 min-h-[42px] grid grid-cols-[1.5em_0.72em_minmax(0,1fr)] items-center px-[12px] py-0 border-0 rounded-none bg-transparent text-(--text) text-[15px] font-normal text-left overflow-hidden text-ellipsis whitespace-nowrap shadow-[none] bg-[rgba(255,255,255,0.035)] op-34'} ${historyIndex === pair.blackPly ? 'bg-(--selection-bg) text-(--accent-strong) shadow-[inset_0_-2px_0_var(--accent)]' : ''}`}
                     onClick={() => jumpToIndex(pair.blackPly)}
                     disabled={!pair.black}
                     type="button"
@@ -1408,7 +1406,7 @@ export function GameReviewPanel({
           className={`relative min-h-0 rounded-xl border-0 bg-transparent flex flex-[0_0_auto] flex-col gap-[18px] overflow-visible`}
         >
           <div className="min-w-0 flex items-center justify-between gap-[14px]">
-            <h2 className="m-0 min-w-0 text-[rgba(241,245,234,0.88)] font-normal tracking-0 overflow-hidden text-ellipsis whitespace-nowrap text-[18px] leading-[1.15]">
+            <h2 className="m-0 min-w-0 text-(--text) font-normal tracking-0 overflow-hidden text-ellipsis whitespace-nowrap text-[18px] leading-[1.15]">
               Game Review
             </h2>
             <span className="text-[13px] leading-[1.45] text-(--text-soft)">
@@ -1420,7 +1418,7 @@ export function GameReviewPanel({
           </p>
           <div className="flex flex-col gap-2">
             <input
-              className="w-full min-w-0 box-border min-h-[40px] border border-[rgba(241,245,234,0.08)] rounded-[6px] bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] text-[rgba(241,245,234,0.88)] px-[12px] py-0 font-inherit outline-none transition-[border-color,background-color,box-shadow] focus:border-(--accent) focus:bg-[rgba(8,18,14,0.64)] focus:shadow-[0_0_0_1px_var(--accent)] text-[14px]"
+              className="w-full min-w-0 box-border min-h-[40px] border border-[rgba(244,248,252,0.08)] rounded-[6px] bg-(--field-bg) border border-(--border) focus:border-(--accent)/50 focus:ring-[3px] focus:ring-(--accent)/10 text-(--text) px-[12px] py-0 font-inherit outline-none transition-[border-color,background-color,box-shadow] focus:border-(--accent) focus:bg-[rgba(10,26,43,0.64)] focus:shadow-[0_0_0_1px_var(--accent)] text-[14px]"
               value={chesscomUsername}
               onChange={(event) => onChesscomUsernameChange(event.target.value)}
               autoComplete="off"
@@ -1430,7 +1428,7 @@ export function GameReviewPanel({
               spellCheck={false}
             />
             <button
-              className={`${chesscomUsername.trim() && !recentGamesLoading ? 'box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-(--accent) px-3 text-[13px] font-medium text-[rgba(5,12,9,0.94)] transition-[background-color,color] duration-150 hover:bg-[#7FBF75] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 w-full' : 'box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-[rgba(2,8,5,0.42)] border border-[rgba(226,238,220,0.10)] focus:border-[rgba(168,216,160,0.48)] focus:ring-[3px] focus:ring-[rgba(168,216,160,0.08)] px-3 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(241,245,234,0.06)] hover:text-(--text) disabled:cursor-not-allowed disabled:opacity-50 w-full'}`}
+              className={`${chesscomUsername.trim() && !recentGamesLoading ? 'box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-(--accent) px-3 text-[13px] font-medium text-(--on-accent) transition-[background-color,color] duration-150 hover:bg-(--accent-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 w-full' : 'box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-(--field-bg) border border-(--border) focus:border-(--accent)/50 focus:ring-[3px] focus:ring-(--accent)/10 px-3 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(244,248,252,0.06)] hover:text-(--text) disabled:cursor-not-allowed disabled:opacity-50 w-full'}`}
               disabled={!chesscomUsername.trim() || recentGamesLoading}
               onClick={onFetchRecentGames}
               type="button"
@@ -1438,10 +1436,10 @@ export function GameReviewPanel({
               {recentGamesLoading ? 'Loading' : 'Fetch games'}
             </button>
           </div>
-          <div className="flex gap-2 border-b border-[rgba(226,238,220,0.06)] pb-4 mb-1">
+          <div className="flex gap-2 border-b border-[rgba(212,230,247,0.06)] pb-4 mb-1">
             {(['bullet', 'blitz', 'rapid'] as const).map((timeClass) => (
               <button
-                className={`${recentGameTimeClass === timeClass ? 'flex-1 box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(152,184,255,0.1)] px-2 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,color] duration-150 w-full' : 'flex-1 box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(168,216,160,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.045)] hover:text-[rgba(241,245,234,0.85)] w-full'}`}
+                className={`${recentGameTimeClass === timeClass ? 'flex-1 box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-(--selection-bg) px-2 text-[13px] font-medium text-(--accent) transition-[background-color,color] duration-150 w-full' : 'flex-1 box-border flex min-h-[32px] items-center justify-center rounded-[4px] border-0 bg-[rgba(117,219,234,0.025)] px-2 text-[13px] font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.045)] hover:text-(--text) w-full'}`}
                 key={timeClass}
                 onClick={() => onRecentGameTimeClassChange(timeClass)}
                 type="button"
@@ -1451,7 +1449,7 @@ export function GameReviewPanel({
             ))}
           </div>
           {recentGamesError ? (
-            <p className="text-[14px] leading-[1.45] m-0 text-[#E17878]">{recentGamesError}</p>
+            <p className="text-[14px] leading-[1.45] m-0 text-(--danger)">{recentGamesError}</p>
           ) : null}
         </section>
         {recentGames.length ? (
@@ -1467,18 +1465,18 @@ export function GameReviewPanel({
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden pr-[3px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {recentGames.map((game) => (
                 <button
-                  className={`grid min-h-[44px] min-w-0 w-full grid-cols-[7ch_minmax(0,1fr)_5.5ch_8ch] items-center gap-x-2.5 tabular-nums border-b border-[rgba(226,238,220,0.04)] bg-[rgba(168,216,160,0.025)] px-2 py-2 text-[13px] transition-[background-color] duration-150 hover:bg-[rgba(168,216,160,0.045)] disabled:cursor-not-allowed disabled:opacity-50`}
+                  className={`grid min-h-[44px] min-w-0 w-full grid-cols-[7ch_minmax(0,1fr)_5.5ch_8ch] items-center gap-x-2.5 tabular-nums border-b border-[rgba(212,230,247,0.04)] bg-[rgba(117,219,234,0.025)] px-2 py-2 text-[13px] transition-[background-color] duration-150 hover:bg-[rgba(117,219,234,0.045)] disabled:cursor-not-allowed disabled:opacity-50`}
                   key={game.link}
                   onClick={() => loadRecentGame(game)}
                   type="button"
                 >
                   <span
-                    className={`min-w-0 truncate text-left text-[12px] ${game.outcome === 'win' ? 'text-[rgba(138,227,193,0.6)]' : game.outcome === 'loss' ? 'text-[rgba(255,141,145,0.6)]' : 'text-[rgba(241,245,234,0.42)]'}`}
+                    className={`min-w-0 truncate text-left text-[12px] ${game.outcome === 'win' ? 'text-(--positive)' : game.outcome === 'loss' ? 'text-(--danger)' : 'text-(--text-muted)'}`}
                   >
                     {formatRecentGameAge(game)}
                   </span>
                   <span
-                    className={`min-w-0 truncate text-left text-[13px] font-normal ${game.outcome === 'win' ? 'text-[#8AE3C1]' : game.outcome === 'loss' ? 'text-[#FF8D91]' : 'text-[rgba(241,245,234,0.85)]'}`}
+                    className={`min-w-0 truncate text-left text-[13px] font-normal ${game.outcome === 'win' ? 'text-(--positive)' : game.outcome === 'loss' ? 'text-(--danger)' : 'text-(--text)'}`}
                   >
                     {formatRecentGamePlayers(game)}
                   </span>
@@ -1492,7 +1490,7 @@ export function GameReviewPanel({
                       <span className="grid h-[2.4em] w-full place-items-center" role="status">
                         <span
                           aria-hidden="true"
-                          className="size-3.5 rounded-full border-2 border-[rgba(168,216,160,0.22)] border-t-[#A8D8A0] motion-safe:animate-spin"
+                          className="size-3.5 rounded-full border-2 border-[rgba(117,219,234,0.22)] border-t-(--accent) motion-safe:animate-spin"
                         />
                         <span className="sr-only">Analyzing game</span>
                       </span>
@@ -1505,7 +1503,7 @@ export function GameReviewPanel({
                     )}
                   </span>
                   <span
-                    className={`min-w-0 truncate text-left text-[12px] ${game.outcome === 'win' ? 'text-[rgba(138,227,193,0.6)]' : game.outcome === 'loss' ? 'text-[rgba(255,141,145,0.6)]' : 'text-[rgba(241,245,234,0.42)]'}`}
+                    className={`min-w-0 truncate text-left text-[12px] ${game.outcome === 'win' ? 'text-(--positive)' : game.outcome === 'loss' ? 'text-(--danger)' : 'text-(--text-muted)'}`}
                   >
                     {game.moveCount ? `${game.moveCount} moves` : '-'}
                   </span>
@@ -1658,9 +1656,9 @@ export function GameReviewPanel({
 
   return (
     <section className="min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)_62px_auto] gap-[10px] overflow-hidden">
-      <div className="flex flex-col gap-2 pb-3 border-b border-[rgba(226,238,220,0.06)] shrink-0 mt-1">
+      <div className="flex flex-col gap-2 pb-3 border-b border-[rgba(212,230,247,0.06)] shrink-0 mt-1">
         <div className="min-w-0 flex items-center justify-between gap-[14px] text-(--text) text-[15px] overflow-hidden text-ellipsis whitespace-nowrap">
-          <div className="min-w-0 flex items-center gap-[8px] text-[rgba(241,245,234,0.88)] text-[14px] font-normal overflow-hidden text-ellipsis whitespace-nowrap">
+          <div className="min-w-0 flex items-center gap-[8px] text-(--text) text-[14px] font-normal overflow-hidden text-ellipsis whitespace-nowrap">
             {coachBadgeSrc ? (
               <span
                 role="img"
@@ -1669,7 +1667,7 @@ export function GameReviewPanel({
                 style={{ backgroundImage: `url(${coachBadgeSrc})` }}
               />
             ) : coachReview ? null : (
-              <span className="shrink-0 text-[11px] font-normal text-[rgba(241,245,234,0.42)]">Review</span>
+              <span className="shrink-0 text-[11px] font-normal text-(--text-muted)">Review</span>
             )}
             <strong className="font-medium text-[15px]">
               {coachReview
@@ -1677,13 +1675,13 @@ export function GameReviewPanel({
                 : `${whiteReviewName} vs ${blackReviewName}`}
             </strong>
           </div>
-          <span className="text-[12px] leading-[1.45] text-[rgba(241,245,234,0.42)]">
+          <span className="text-[12px] leading-[1.45] text-(--text-muted)">
             {coachReview ? formatReviewEvaluation(coachReview) : '—'}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 mt-1">
           <button
-            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-[rgba(138,227,193,0.1)] px-3 text-[13px] font-medium text-[#8AE3C1] transition-[background-color,color] duration-150 hover:bg-[rgba(138,227,193,0.18)] disabled:cursor-not-allowed disabled:opacity-50 w-full"
+            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-(--positive-bg) px-3 text-[13px] font-medium text-(--positive) transition-[background-color,color] duration-150 hover:bg-(--positive)/20 disabled:cursor-not-allowed disabled:opacity-50 w-full"
             onClick={() => {
               setShowArrow(true);
               if (coachReview) {
@@ -1696,7 +1694,7 @@ export function GameReviewPanel({
             Best
           </button>
           <button
-            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-[rgba(152,184,255,0.1)] px-3 text-[13px] font-medium text-[#A8D8A0] transition-[background-color,color] duration-150 hover:bg-[rgba(152,184,255,0.18)] disabled:cursor-not-allowed disabled:opacity-50 w-full"
+            className="box-border flex min-h-[40px] items-center justify-center rounded-[6px] border border-transparent bg-(--selection-bg) px-3 text-[13px] font-medium text-(--accent) transition-[background-color,color] duration-150 hover:bg-(--accent-bg) disabled:cursor-not-allowed disabled:opacity-50 w-full"
             onClick={() => goToReviewMoment(nextMomentIndex >= 0 ? nextMomentIndex : reviewMoments.length)}
             disabled={!hasNextReviewStep}
             type="button"
@@ -1859,7 +1857,7 @@ function ReviewMoveButton({
 
   return (
     <button
-      className={`w-full min-w-0 min-h-[30px] relative inline-flex items-center justify-start gap-[6px] border border-solid border-transparent rounded-[7px] bg-[rgba(168,216,160,0.025)] pt-0 pb-0 pl-[2px] pr-[8px] font-inherit text-[15px] font-normal text-left cursor-pointer text-(--text-muted) hover:bg-[rgba(255,255,255,0.06)] hover:text-(--text) ${isActive ? 'bg-[rgba(198,215,255,0.14)] text-(--text)' : ''}`}
+      className={`w-full min-w-0 min-h-[30px] relative inline-flex items-center justify-start gap-[6px] border border-solid border-transparent rounded-[7px] bg-[rgba(117,219,234,0.025)] pt-0 pb-0 pl-[2px] pr-[8px] font-inherit text-[15px] font-normal text-left cursor-pointer text-(--text-muted) hover:bg-[rgba(255,255,255,0.06)] hover:text-(--text) ${isActive ? 'bg-(--selection-bg) text-(--text)' : ''}`}
       onClick={() => jumpToIndex(ply)}
       style={moveColor ? { color: moveColor } : undefined}
       type="button"
@@ -1931,9 +1929,9 @@ function ReviewTimelineStrip({
   const hasTimeline = timelineAnalysesLength > 0;
 
   return (
-    <div className="border border-solid border-[rgba(214,226,244,0.14)] rounded-[10px] bg-[rgba(8,12,19,0.78)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] relative min-h-0 p-0 overflow-hidden">
+    <div className="border border-solid border-(--border) rounded-[10px] bg-(--surface) shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] relative min-h-0 p-0 overflow-hidden">
       <div
-        className={`relative h-[62px] w-full min-h-0 overflow-hidden rounded-[10px] bg-[#3a3631] ${timelineLoading ? 'blur-[1.6px] saturate-[0.9] scale-[1.01]' : ''}`}
+        className={`relative h-[62px] w-full min-h-0 overflow-hidden rounded-[10px] bg-(--eval-dark) ${timelineLoading ? 'blur-[1.6px] saturate-[0.9] scale-[1.01]' : ''}`}
       >
         <svg
           className="block h-full w-full cursor-pointer overflow-hidden rounded-[7px]"
@@ -1941,15 +1939,15 @@ function ReviewTimelineStrip({
           preserveAspectRatio="none"
           aria-label="Evaluation timeline"
         >
-          <rect className="fill-[#3d3934] opacity-100" x="0" y="0" width="100" height="28" />
-          <path className="fill-[#f5f2e8] opacity-[0.96]" d={hasTimeline ? whiteAreaPath : loadingAreaPath} />
-          <line className="stroke-[rgba(245,242,232,0.22)] stroke-0.55" x1="0" x2="100" y1="14" y2="14" />
+          <rect className="fill-(--eval-dark) opacity-100" x="0" y="0" width="100" height="28" />
+          <path className="fill-(--board-light) opacity-[0.96]" d={hasTimeline ? whiteAreaPath : loadingAreaPath} />
+          <line className="stroke-(--text-muted) stroke-0.55" x1="0" x2="100" y1="14" y2="14" />
           <path
-            className="fill-none stroke-[rgba(245,242,232,0.88)] [stroke-linecap:round] [stroke-linejoin:round] stroke-1.1 [vector-effect:non-scaling-stroke]"
+            className="fill-none stroke-(--text-soft) [stroke-linecap:round] [stroke-linejoin:round] stroke-1.1 [vector-effect:non-scaling-stroke]"
             d={hasTimeline ? boundaryPath : loadingBoundaryPath}
           />
           <line
-            className="stroke-[rgba(255,196,128,0.95)] stroke-1.4"
+            className="stroke-(--warning) stroke-1.4"
             x1={cursorX}
             x2={cursorX}
             y1="0"
@@ -1986,11 +1984,11 @@ function ReviewTimelineStrip({
       </div>
       {timelineLoading ? (
         <div
-          className="absolute left-[12px] right-[12px] top-[50%] flex flex-col gap-[7px] px-[11px] py-[10px] border border-solid border-[rgba(245,242,232,0.18)] rounded-[9px] bg-[rgba(12,15,20,0.62)] shadow-[0_12px_34px_rgba(0,0,0,0.22)] translate-y-[-50%] backdrop-blur-[14px]"
+          className="absolute left-[12px] right-[12px] top-[50%] flex flex-col gap-[7px] px-[11px] py-[10px] border border-solid border-(--border) rounded-[9px] bg-(--dialog-bg) shadow-[0_12px_34px_rgba(0,0,0,0.22)] translate-y-[-50%] backdrop-blur-[14px]"
           role="status"
           aria-label={`Analysis ${formatTimelineProgress(progressValue)}`}
         >
-          <div className="flex items-center justify-between gap-[10px] text-[rgba(245,242,232,0.78)] text-[11px] font-normal text-[#f8f3e8] text-[13px] tracking-0">
+          <div className="flex items-center justify-between gap-[10px] text-(--text-soft) text-[11px] font-normal text-(--text) text-[13px] tracking-0">
             <span>Deep analysis</span>
             <strong>{formatTimelineProgress(progressValue)}</strong>
           </div>
@@ -1998,7 +1996,7 @@ function ReviewTimelineStrip({
         </div>
       ) : null}
       {!timelineLoading && timelineAnalysesLength === 0 ? (
-        <div className="absolute inset-0 flex items-center justify-center text-[rgba(13,17,24,0.7)] text-[12px] font-normal">
+        <div className="absolute inset-0 flex items-center justify-center text-(--on-accent) text-[12px] font-normal">
           No review yet.
         </div>
       ) : null}
@@ -2032,7 +2030,7 @@ function getReviewDotColor(review: TimelineReview | null) {
     return null;
   }
 
-  return review.colorHex ?? '#b8f7a1';
+  return review.colorHex ?? 'var(--positive)';
 }
 
 function getReviewMoveColor(review: TimelineReview | null) {
@@ -2072,10 +2070,10 @@ function recentGameAccuracyColor(game: ChessComRecentGameSummary, side: 'white' 
     game.playerColor === 'unknown' ||
     (game.outcome !== 'win' && game.outcome !== 'loss')
   ) {
-    return 'text-[rgba(241,245,234,0.42)]';
+    return 'text-(--text-muted)';
   }
   const sideWon = (game.playerColor === side) === (game.outcome === 'win');
-  return sideWon ? 'text-[#8AE3C1]' : 'text-[#FF8D91]';
+  return sideWon ? 'text-(--positive)' : 'text-(--danger)';
 }
 
 function formatRecentGameAge(game: ChessComRecentGameSummary) {
@@ -2161,7 +2159,7 @@ export function PgnImportDialog({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: modal backdrop closes on click outside dialog
     <div
-      className="fixed inset-0 z-20 flex items-center justify-center p-[18px] bg-[rgba(1,5,12,0.62)] backdrop-blur-[10px]"
+      className="fixed inset-0 z-20 flex items-center justify-center p-[18px] bg-(--scrim) backdrop-blur-[10px]"
       onMouseDown={onClose}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -2170,7 +2168,7 @@ export function PgnImportDialog({
       }}
     >
       <section
-        className="w-[min(680px,calc(100vw-36px))] max-h-min(720px,calc(100svh min-h-0 grid grid-rows-[auto_auto_minmax(220px,1fr)_auto] gap-[14px] overflow-hidden border border-solid border-(--border) rounded-[16px] bg-[rgba(12,18,29,0.9)] shadow-(--glass-shadow) p-[18px]"
+        className="w-[min(680px,calc(100vw-36px))] max-h-min(720px,calc(100svh min-h-0 grid grid-rows-[auto_auto_minmax(220px,1fr)_auto] gap-[14px] overflow-hidden border border-solid border-(--border) rounded-[16px] bg-(--dialog-bg) shadow-(--glass-shadow) p-[18px]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="pgn-import-title"
@@ -2189,7 +2187,7 @@ export function PgnImportDialog({
             </p>
           </div>
           <button
-            className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-[10px] border border-(--border) bg-[rgba(9,14,23,0.38)] p-0 font-normal text-(--text) shadow-[inset_0_1px_0_rgba(0,0,0,0.24)] transition-[border-color,background-color,color] duration-150 hover:border-[rgba(214,226,244,0.28)] hover:bg-[rgba(4,8,15,0.58)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:border-[rgba(214,226,244,0.1)] disabled:bg-[rgba(9,14,23,0.26)] disabled:text-(--text-disabled) disabled:shadow-none"
+            className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-[10px] border border-(--border) bg-(--surface-soft) p-0 font-normal text-(--text) shadow-[inset_0_1px_0_rgba(0,0,0,0.24)] transition-[border-color,background-color,color] duration-150 hover:border-(--accent)/30 hover:bg-(--surface-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:border-(--border) disabled:bg-(--surface-soft) disabled:text-(--text-disabled) disabled:shadow-none"
             onClick={onClose}
             title="Close import"
             type="button"
@@ -2199,13 +2197,13 @@ export function PgnImportDialog({
         </div>
         <div className="grid gap-[8px] grid-cols-2 grid-cols-1fr">
           <label
-            className={`box-border flex min-h-[42px] items-center justify-center rounded-[10px] border border-[rgba(198,215,255,0.38)] bg-[rgba(39,51,75,0.72)] px-3.5 text-xs font-normal text-[#f8fbff] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:border-[rgba(198,215,255,0.58)] hover:bg-[rgba(46,58,82,0.58)] hover:text-(--text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:border-[rgba(214,226,244,0.1)] disabled:bg-[rgba(9,14,23,0.26)] disabled:text-(--text-disabled) disabled:shadow-none`}
+            className={`box-border flex min-h-[42px] items-center justify-center rounded-[10px] border border-(--accent)/40 bg-(--selection-bg) px-3.5 text-xs font-normal text-(--text) shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:border-(--accent)/60 hover:bg-(--accent-bg) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:border-(--border) disabled:bg-(--surface-soft) disabled:text-(--text-disabled) disabled:shadow-none`}
             htmlFor="pgn-upload"
           >
             Load file
           </label>
           <button
-            className={`box-border flex min-h-[42px] items-center justify-center rounded-[10px] border border-(--border) bg-[rgba(9,14,23,0.38)] px-3.5 text-xs font-normal text-(--text) shadow-[inset_0_1px_0_rgba(0,0,0,0.24)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:border-[rgba(214,226,244,0.28)] hover:bg-[rgba(4,8,15,0.58)] hover:text-(--text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:border-[rgba(214,226,244,0.1)] disabled:bg-[rgba(9,14,23,0.26)] disabled:text-(--text-disabled) disabled:shadow-none w-full`}
+            className={`box-border flex min-h-[42px] items-center justify-center rounded-[10px] border border-(--border) bg-(--surface-soft) px-3.5 text-xs font-normal text-(--text) shadow-[inset_0_1px_0_rgba(0,0,0,0.24)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:border-(--accent)/30 hover:bg-(--surface-strong) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:border-(--border) disabled:bg-(--surface-soft) disabled:text-(--text-disabled) disabled:shadow-none w-full`}
             onClick={() => void handlePgnPaste()}
             disabled={!pgnDraft.trim()}
             type="button"
@@ -2215,7 +2213,7 @@ export function PgnImportDialog({
         </div>
         <input className="hidden" id="pgn-upload" type="file" accept=".pgn" onChange={handleUpload} />
         <textarea
-          className="box-border h-full min-h-0 w-full resize-none overflow-auto rounded-[10px] border border-(--border) bg-[rgba(7,12,20,0.72)] p-3 font-mono text-xs leading-[1.55] text-(--text) outline-none focus:border-(--accent) focus:shadow-[0_0_0_3px_rgba(152,184,255,0.16)] placeholder:text-(--text-disabled) [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="box-border h-full min-h-0 w-full resize-none overflow-auto rounded-[10px] border border-(--border) bg-(--surface) p-3 font-mono text-xs leading-[1.55] text-(--text) outline-none focus:border-(--accent) focus:shadow-[0_0_0_3px_var(--accent-bg)] placeholder:text-(--text-disabled) [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           value={pgnDraft}
           onChange={(event) => setPgnDraft(event.target.value)}
           placeholder={'[Event "Live Chess"]\n[White "LosValettos"]\n[Black "rafaelpiresrj"]\n\n1. e4 e5 2. Nf3 Nc6'}
@@ -2255,7 +2253,7 @@ function EngineLinesSection({
       <div className="flex min-h-0 flex-col gap-2.5 overflow-y-auto overflow-x-hidden [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {lines.map((line) => (
           <div
-            className="border border-solid border-[rgba(214,226,244,0.16)] rounded-[8px] bg-[rgba(7,12,20,0.44)] p-[10px]"
+            className="border border-solid border-(--border) rounded-[8px] bg-(--surface-soft) p-[10px]"
             key={line.multipv}
           >
             <div className="min-w-0 flex items-center justify-between gap-[14px] grid grid-cols-[auto_minmax(0,1fr)_auto] text-(--text-muted) text-[13px] gap-[10px] text-(--text) text-[16px] overflow-hidden text-ellipsis whitespace-nowrap">

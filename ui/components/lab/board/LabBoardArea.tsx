@@ -9,7 +9,7 @@ import { BoardPlayerBar } from './BoardPlayerBar';
 const Chessboard = dynamic(() => import('@/components/chessboard-client'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[150px] w-full items-center justify-center rounded-[10px] border border-dashed border-[rgba(214,226,244,0.22)] p-[18px] text-center text-(--text-soft)">
+    <div className="flex h-full min-h-[150px] w-full items-center justify-center rounded-[10px] border border-dashed border-(--border) p-[18px] text-center text-(--text-soft)">
       Loading board...
     </div>
   ),
@@ -44,7 +44,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
 
   const isBlackOrientation = labState.orientation === 'black';
   const boardConcernBackground =
-    labState.mode === 'lines' && linesEarlyOpeningConcern ? 'bg-[rgba(225,120,120,0.07)]' : 'bg-transparent';
+    labState.mode === 'lines' && linesEarlyOpeningConcern ? 'bg-(--danger-bg)' : 'bg-transparent';
   const evalRailTransitionClass = 'transition-[height,width] duration-200 ease-out will-change-[height,width]';
   const boardWidth = labState.boardWidth;
   const selectedSquare = labState.selectedSquare;
@@ -113,7 +113,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
     const combined = { ...boardSquareStyles };
     for (const [sq, active] of Object.entries(rightClickedSquares)) {
       if (active) {
-        combined[sq] = { ...combined[sq], backgroundColor: 'rgba(225, 120, 120, 0.8)' };
+        combined[sq] = { ...combined[sq], backgroundColor: 'color-mix(in srgb, var(--danger) 80%, transparent)' };
       }
     }
     return combined;
@@ -135,8 +135,8 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
       onSquareRightClick,
       squareStyles: mergedSquareStyles,
       arrows: boardArrows,
-      lightSquareStyle: { backgroundColor: '#B8C8AA' },
-      darkSquareStyle: { backgroundColor: '#173126' },
+      lightSquareStyle: { backgroundColor: 'var(--board-light)' },
+      darkSquareStyle: { backgroundColor: 'var(--board-dark)' },
       animationDurationInMs: 180,
       showNotation: true,
     }),
@@ -159,13 +159,13 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
     >
       <div className="relative flex min-h-0 flex-1 justify-center gap-[12px] overflow-hidden max-[720px]:flex-col">
         <div
-          className="z-2 flex flex-col gap-1 self-center rounded-[10px] border border-[rgba(226,238,220,0.075)] bg-[rgba(8,18,14,0.72)] p-1 shadow-sm backdrop-blur-md max-[720px]:order-2 max-[720px]:flex-row max-[720px]:justify-center max-[720px]:self-stretch"
+          className="z-2 flex flex-col gap-1 self-center rounded-[10px] border border-(--border) bg-(--surface) p-1 shadow-sm backdrop-blur-md max-[720px]:order-2 max-[720px]:flex-row max-[720px]:justify-center max-[720px]:self-stretch"
           role="toolbar"
           aria-label="Board tools"
           style={{ '--board-size': `${labState.boardWidth}px` } as CSSProperties}
         >
           <button
-            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(168,216,160,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.06)] hover:text-[--accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(117,219,234,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.06)] hover:text-(--accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             onClick={() => labState.setPgnDialogOpen(true)}
             title="Import PGN"
             type="button"
@@ -173,7 +173,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
             <ImportIcon />
           </button>
           <button
-            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(168,216,160,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.06)] hover:text-[--accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(117,219,234,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.06)] hover:text-(--accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             onClick={() => labState.setOrientation((value) => (value === 'white' ? 'black' : 'white'))}
             title="Flip board"
             type="button"
@@ -181,7 +181,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
             <FlipIcon />
           </button>
           <button
-            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(168,216,160,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.06)] hover:text-[--accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(117,219,234,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.06)] hover:text-(--accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             onClick={() => labState.setShowArrow((value) => !value)}
             title={labState.showArrow ? 'Hide best arrow' : 'Show best arrow'}
             type="button"
@@ -189,7 +189,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
             <ArrowIcon off={!labState.showArrow} />
           </button>
           <button
-            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(168,216,160,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.06)] hover:text-[--accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(117,219,234,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.06)] hover:text-(--accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             onClick={() => void runTimelineAnalysis()}
             disabled={labState.timelineLoading || labState.moveHistory.length === 0}
             title="Refresh analysis"
@@ -198,7 +198,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
             <RefreshIcon />
           </button>
           <button
-            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(168,216,160,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(168,216,160,0.06)] hover:text-[--accent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            className="inline-flex h-[clamp(32px,calc(var(--board-size)*0.056),48px)] w-[clamp(32px,calc(var(--board-size)*0.056),48px)] flex-none items-center justify-center rounded-[6px] border-0 bg-[rgba(117,219,234,0.025)] p-0 font-normal text-(--text-soft) transition-[background-color,color] duration-150 hover:bg-[rgba(117,219,234,0.06)] hover:text-(--accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-strong) disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
             onClick={resetWorkspace}
             title="Reset board"
             type="button"
@@ -216,18 +216,18 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
             ref={evalRailRef}
           >
             <div
-              className="relative h-[var(--board-size)] w-[clamp(6px,calc(var(--board-size)*0.012),14px)] overflow-hidden rounded-full border-0 bg-[rgba(241,245,234,0.10)] max-[980px]:h-[clamp(6px,calc(var(--board-size)*0.012),14px)] max-[980px]:w-[var(--board-size)]"
+              className="relative h-[var(--board-size)] w-[clamp(6px,calc(var(--board-size)*0.012),14px)] overflow-hidden rounded-full border-0 bg-[rgba(244,248,252,0.10)] max-[980px]:h-[clamp(6px,calc(var(--board-size)*0.012),14px)] max-[980px]:w-[var(--board-size)]"
               style={{ '--white-share': `${whiteAdvantage}%` } as CSSProperties}
             >
               <div
-                className={`absolute w-full bg-[#18231C] max-[980px]:right-0 max-[980px]:top-0 max-[980px]:h-full max-[980px]:w-[calc(100%-var(--white-share,50%))] ${evalRailTransitionClass} ${
+                className={`absolute w-full bg-(--eval-dark) max-[980px]:right-0 max-[980px]:top-0 max-[980px]:h-full max-[980px]:w-[calc(100%-var(--white-share,50%))] ${evalRailTransitionClass} ${
                   isBlackOrientation
                     ? 'bottom-0 h-[calc(100%-var(--white-share,50%))]'
                     : 'top-0 h-[calc(100%-var(--white-share,50%))]'
                 }`}
               />
               <div
-                className={`absolute w-full bg-[#A8D8A0] max-[980px]:bottom-0 max-[980px]:left-0 max-[980px]:h-full max-[980px]:w-(--white-share,50%) ${evalRailTransitionClass} ${
+                className={`absolute w-full bg-(--accent) max-[980px]:bottom-0 max-[980px]:left-0 max-[980px]:h-full max-[980px]:w-(--white-share,50%) ${evalRailTransitionClass} ${
                   isBlackOrientation ? 'top-0 h-(--white-share,50%)' : 'bottom-0 h-(--white-share,50%)'
                 }`}
               />
@@ -240,7 +240,7 @@ const AnalysisBoardArea = memo(function AnalysisBoardArea() {
               />
             </div>
             <div className="flex justify-center">
-              <span className="min-w-0 text-[clamp(11px,calc(var(--board-size)*0.02),18px)] font-medium leading-none text-[rgba(241,245,234,0.56)] max-[720px]:min-w-[32px]">
+              <span className="min-w-0 text-[clamp(11px,calc(var(--board-size)*0.02),18px)] font-medium leading-none text-(--text-muted) max-[720px]:min-w-[32px]">
                 {boardScoreLabel}
               </span>
             </div>

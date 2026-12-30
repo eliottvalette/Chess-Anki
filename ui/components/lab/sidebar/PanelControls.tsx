@@ -3,10 +3,9 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 type PanelActionVariant = 'primary' | 'accent' | 'danger' | 'neutral';
 
 const actionVariants: Record<PanelActionVariant, string> = {
-  primary: 'border-transparent bg-(--accent) text-[rgba(5,12,9,0.94)] hover:bg-(--accent-strong)',
+  primary: 'border-transparent bg-(--accent) text-(--on-accent) hover:bg-(--accent-strong)',
   accent: 'border-(--accent)/25 bg-(--accent)/5 text-(--accent) hover:bg-(--accent)/12',
-  danger:
-    'border-[rgba(255,141,145,0.2)] bg-[rgba(255,141,145,0.04)] text-(--danger) hover:bg-[rgba(255,141,145,0.08)]',
+  danger: 'border-(--danger-border) bg-(--danger-bg) text-(--danger) hover:bg-(--danger)/15',
   neutral: 'border-(--border) bg-(--surface) text-(--text-soft) hover:bg-(--accent-bg) hover:text-(--text)',
 };
 
@@ -47,11 +46,11 @@ export function PanelProgressBar({
       aria-valuemax={100}
       aria-valuemin={0}
       aria-valuenow={progress}
-      className="relative h-[8px] w-full overflow-hidden rounded-full bg-[rgba(245,242,232,0.12)]"
+      className="relative h-[8px] w-full overflow-hidden rounded-full bg-(--border)"
       role="progressbar"
     >
       <span
-        className={`absolute inset-0 origin-left rounded-[inherit] transition-transform duration-200 ease-out motion-reduce:transition-none ${variant === 'analysis' ? 'bg-[linear-gradient(90deg,#e65d55_0%,#f09a45_48%)] shadow-[0_0_18px_rgba(240,154,69,0.34)]' : 'bg-(--accent)'}`}
+        className={`absolute inset-0 origin-left rounded-[inherit] transition-transform duration-200 ease-out motion-reduce:transition-none ${variant === 'analysis' ? 'bg-[linear-gradient(90deg,var(--accent-strong),var(--accent))] shadow-[0_0_18px_var(--accent-bg)]' : 'bg-(--accent)'}`}
         style={{ transform: `scaleX(${progress / 100})` }}
       />
     </div>

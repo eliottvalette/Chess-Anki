@@ -89,7 +89,7 @@ export function ProblemsPanel() {
               </strong>
               {lastAttempt && (
                 <span
-                  className={`text-[13px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--accent-strong)'}`}
+                  className={`text-[13px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--positive)'}`}
                 >
                   {lastAttempt.ratingDelta > 0 ? '+' : ''}
                   {lastAttempt.ratingDelta}
@@ -122,7 +122,7 @@ export function ProblemsPanel() {
       {storageError && (
         <div
           role="alert"
-          className="rounded-lg border border-[rgba(225,120,120,0.35)] bg-[rgba(225,120,120,0.08)] p-3 text-[13px] leading-5 text-(--danger)"
+          className="rounded-lg border border-(--danger-border) bg-(--danger-bg) p-3 text-[13px] leading-5 text-(--danger)"
         >
           {storageError}
           {!storageReady && (
@@ -154,11 +154,7 @@ export function ProblemsPanel() {
               <div className="flex items-center justify-between text-[13px] text-(--text-soft)" role="status">
                 <span
                   className={
-                    status === 'opponent'
-                      ? 'text-(--accent-strong)'
-                      : status === 'incorrect'
-                        ? 'text-(--danger)'
-                        : undefined
+                    status === 'opponent' ? 'text-(--positive)' : status === 'incorrect' ? 'text-(--danger)' : undefined
                   }
                 >
                   {status === 'opponent' ? 'Correct' : status === 'incorrect' ? 'Incorrect' : 'Your move'}
@@ -174,7 +170,7 @@ export function ProblemsPanel() {
               </div>
               {status === 'incorrect' && lastAttempt && (
                 <div
-                  className="rounded-lg border border-[rgba(225,120,120,0.28)] bg-[rgba(225,120,120,0.08)] p-3 text-(--danger)"
+                  className="rounded-lg border border-(--danger-border) bg-(--danger-bg) p-3 text-(--danger)"
                   role="status"
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -212,16 +208,16 @@ export function ProblemsPanel() {
             <>
               <div
                 role="status"
-                className={`rounded-lg border p-3 ${status === 'solved' ? 'border-[rgba(127,191,117,0.42)] bg-[rgba(127,191,117,0.15)]' : 'border-[rgba(225,120,120,0.28)] bg-[rgba(225,120,120,0.08)]'}`}
+                className={`rounded-lg border p-3 ${status === 'solved' ? 'border-(--positive-border) bg-(--positive-bg)' : 'border-(--danger-border) bg-(--danger-bg)'}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <strong
-                    className={`text-[17px] font-semibold ${status === 'solved' ? 'text-(--accent-strong)' : 'text-(--danger)'}`}
+                    className={`text-[17px] font-semibold ${status === 'solved' ? 'text-(--positive)' : 'text-(--danger)'}`}
                   >
                     {status === 'solved' ? '✓ Solved' : '✕ Missed'}
                   </strong>
                   <strong
-                    className={`text-[21px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--accent-strong)'}`}
+                    className={`text-[21px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--positive)'}`}
                   >
                     {lastAttempt.ratingDelta > 0 ? '+' : ''}
                     {lastAttempt.ratingDelta}

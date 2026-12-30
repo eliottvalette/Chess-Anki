@@ -9,17 +9,15 @@ export function LabSidebar() {
 
   return (
     <>
-      <section
-        className={`min-h-0 min-w-0 flex flex-1 flex-col gap-3.5 overflow-hidden rounded-xl border border-[rgba(226,238,220,0.075)] bg-[rgba(5,12,9,0.82)] px-4 py-4 backdrop-blur-[18px] shadow-[0_24px_80px_rgba(0,0,0,0.32)]`}
-      >
+      <section className="min-h-0 min-w-0 flex flex-1 flex-col gap-3.5 overflow-hidden rounded-xl border border-(--border) bg-(--panel-bg) px-4 py-4 backdrop-blur-[18px] shadow-(--glass-shadow)">
         <div className="flex w-full border-b border-(--border-soft)">
           {(['review', 'problems', 'lines'] as WorkspaceMode[]).map((tabMode) => (
             <button
               key={tabMode}
               className={`flex-1 relative box-border min-h-[38px] min-w-0 truncate border-0 bg-transparent px-1 text-[14px] font-normal transition-colors duration-150 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
                 lab.labState.mode === tabMode
-                  ? 'text-[#F1F5EA] font-medium after:absolute after:bottom-[-1px] after:left-0 after:h-[2px] after:w-full after:bg-[#A8D8A0]'
-                  : 'text-[rgba(241,245,234,0.42)] hover:text-[rgba(241,245,234,0.66)]'
+                  ? 'text-(--text) font-medium after:absolute after:bottom-[-1px] after:left-0 after:h-[2px] after:w-full after:bg-(--accent)'
+                  : 'text-(--text-muted) hover:text-(--text-soft)'
               }`}
               onClick={() => lab.switchWorkspaceMode(tabMode)}
               type="button"

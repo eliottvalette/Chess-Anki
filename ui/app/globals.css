@@ -1,29 +1,42 @@
 @import "tailwindcss";
 
 :root {
-  --background: #050b08;
-  --foreground: #f1f5ea;
+  --background: #07111f;
+  --foreground: #f4f8fc;
   --font-sans: "Avenir Next", "Helvetica Neue", "Segoe UI Variable Text", "Segoe UI", sans-serif;
 }
 
 .chess-lab {
-  --app-bg: #050b08;
-  --panel-bg: rgba(5, 12, 9, 0.82);
-  --surface: rgba(8, 18, 14, 0.76);
-  --surface-strong: rgba(13, 28, 22, 0.86);
-  --border: rgba(226, 238, 220, 0.075);
-  --border-soft: rgba(226, 238, 220, 0.035);
-  --text: #f1f5ea;
-  --text-muted: rgba(241, 245, 234, 0.42);
-  --text-soft: rgba(241, 245, 234, 0.66);
-  --text-disabled: rgba(241, 245, 234, 0.28);
-  --accent: #a8d8a0;
-  --accent-strong: #7fbf75;
-  --accent-bg: rgba(168, 216, 160, 0.18);
-  --positive: #8ae3c1;
-  --warning: #d6b66d;
-  --danger: #e17878;
-  --glass-shadow: 0 24px 80px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(226, 238, 220, 0.075);
+  --app-bg: #07111f;
+  --panel-bg: rgba(5, 16, 30, 0.86);
+  --surface: rgba(10, 26, 43, 0.76);
+  --surface-soft: rgba(10, 26, 43, 0.42);
+  --surface-strong: rgba(13, 32, 51, 0.88);
+  --dialog-bg: rgba(9, 24, 41, 0.93);
+  --scrim: rgba(1, 8, 18, 0.72);
+  --border: rgba(212, 230, 247, 0.1);
+  --border-soft: rgba(212, 230, 247, 0.05);
+  --text: #f4f8fc;
+  --text-muted: rgba(244, 248, 252, 0.58);
+  --text-soft: rgba(244, 248, 252, 0.76);
+  --text-disabled: rgba(244, 248, 252, 0.3);
+  --accent: #75dbea;
+  --accent-strong: #42bdd8;
+  --accent-bg: rgba(117, 219, 234, 0.18);
+  --on-accent: #061522;
+  --board-light: #bfd5e2;
+  --board-dark: #57758e;
+  --eval-dark: #162a3d;
+  --positive: #8cdea0;
+  --positive-bg: color-mix(in srgb, var(--positive) 14%, transparent);
+  --positive-border: color-mix(in srgb, var(--positive) 42%, transparent);
+  --warning: #e8bf7a;
+  --danger: #ff827d;
+  --danger-bg: color-mix(in srgb, var(--danger) 8%, transparent);
+  --danger-border: color-mix(in srgb, var(--danger) 28%, transparent);
+  --selection-bg: color-mix(in srgb, var(--accent) 14%, transparent);
+  --field-bg: rgba(4, 13, 27, 0.56);
+  --glass-shadow: 0 24px 80px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(212, 230, 247, 0.08);
   --glass-blur: blur(18px) saturate(1.1);
   --panel-scroll-gap: 14px;
 }
@@ -69,6 +82,6 @@ code {
 }
 
 ::selection {
-  background: rgba(124, 109, 255, 0.36);
-  color: #ffffff;
+  background: var(--accent-bg);
+  color: var(--text);
 }
