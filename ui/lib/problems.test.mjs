@@ -84,25 +84,47 @@ test('parseProblem accepts a promotion and rejects a missing promotion choice', 
 test('wrong legal moves stay visible until redo, while illegal moves do not change the board', () => {
   const game = new Chess(validPayload.puzzle.fen);
   const initialFen = game.fen();
-  assert.deepEqual(playProblemMove(game, 'h3d7', 'h3', 'h5'), { kind: 'incorrect', uci: 'h3h5' });
+  const wrongMove = playProblemMove(game, 'h3d7', 'h3', 'h5');
+  assert.equal(wrongMove.kind, 'incorrect');
+  assert.equal(wrongMove.uci, 'h3h5');
+  assert.equal(wrongMove.move.from, 'h3');
   assert.notEqual(game.fen(), initialFen);
   assert.ok(game.undo());
   assert.equal(game.fen(), initialFen);
   assert.deepEqual(playProblemMove(game, 'h3d7', 'a1', 'a8'), { kind: 'illegal' });
   assert.equal(game.fen(), initialFen);
-  assert.deepEqual(playProblemMove(game, 'h3d7', 'h3', 'd7'), { kind: 'correct', uci: 'h3d7' });
+  const correctMove = playProblemMove(game, 'h3d7', 'h3', 'd7');
+  assert.equal(correctMove.kind, 'correct');
+  assert.equal(correctMove.uci, 'h3d7');
   assert.notEqual(game.fen(), initialFen);
 });
 
 test('a wrong promotion can be undone and the correct piece then completes the move', () => {
   const game = new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1');
   const initialFen = game.fen();
-  assert.deepEqual(playProblemMove(game, 'a7a8q', 'a7', 'a8', 'n'), { kind: 'incorrect', uci: 'a7a8n' });
+  const wrongPromotion = playProblemMove(game, 'a7a8q', 'a7', 'a8', 'n');
+  assert.equal(wrongPromotion.kind, 'incorrect');
+  assert.equal(wrongPromotion.uci, 'a7a8n');
+  assert.equal(wrongPromotion.move.promotion, 'n');
   assert.notEqual(game.fen(), initialFen);
   assert.ok(game.undo());
   assert.equal(game.fen(), initialFen);
-  assert.deepEqual(playProblemMove(game, 'a7a8q', 'a7', 'a8', 'q'), { kind: 'correct', uci: 'a7a8q' });
+  const correctPromotion = playProblemMove(game, 'a7a8q', 'a7', 'a8', 'q');
+  assert.equal(correctPromotion.kind, 'correct');
+  assert.equal(correctPromotion.uci, 'a7a8q');
+  assert.equal(correctPromotion.move.promotion, 'q');
   assert.notEqual(game.fen(), initialFen);
+});
+
+test('redo returns to the current step in a multi-move problem', () => {
+  const game = new Chess(validPayload.puzzle.fen);
+  assert.equal(playProblemMove(game, 'h3d7', 'h3', 'd7').kind, 'correct');
+  game.move({ from: 'g8', to: 'f7' });
+  const secondStepFen = game.fen();
+  assert.equal(playProblemMove(game, 'h1h7', 'h1', 'h5').kind, 'incorrect');
+  assert.ok(game.undo());
+  assert.equal(game.fen(), secondStepFen);
+  assert.equal(playProblemMove(game, 'h1h7', 'h1', 'h7').kind, 'correct');
 });
 
 test('difficulty changes at each rating boundary', () => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Chess } from 'chess.js';
 
 import { getMoveSoundSequence, getPrimaryMoveSound } from './chess-sounds.ts';
 
@@ -83,4 +84,19 @@ test('getMoveSoundSequence appends check and end sounds for checkmates', () => {
   });
 
   assert.deepEqual(sounds, ['move-self', 'move-check', 'game-end']);
+});
+
+test('getMoveSoundSequence accepts a chess.js move and reflects the resulting check', () => {
+  const game = new Chess('4k3/8/8/8/8/8/4R3/4K3 w - - 0 1');
+  const move = game.move({ from: 'e2', to: 'e7' });
+  assert.deepEqual(
+    getMoveSoundSequence({
+      move,
+      isSelfMove: true,
+      isCheck: game.isCheck(),
+      isCheckmate: game.isCheckmate(),
+      isGameOver: game.isGameOver(),
+    }),
+    ['move-self', 'move-check'],
+  );
 });

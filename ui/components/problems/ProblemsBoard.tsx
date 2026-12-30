@@ -12,10 +12,15 @@ import { getProblemBoardMove } from '@/lib/problems';
 import { useProblems } from './ProblemsContext';
 
 const Chessboard = dynamic(() => import('@/components/chessboard-client'), { ssr: false });
+const EMPTY_BOARD_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 
 export function ProblemsBoard() {
-  const { problem, fen, status, elapsedMs, solutionIndex, solutionShown, feedback, tryMove } = useProblems();
-  const [orientation, setOrientation] = useState<'white' | 'black'>('white');
+  const { problem, problemNumber, fen, status, elapsedMs, solutionIndex, solutionShown, feedback, tryMove } =
+    useProblems();
+  const [orientationChoice, setOrientationChoice] = useState<{
+    problemNumber: number;
+    orientation: 'white' | 'black';
+  } | null>(null);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
   const [boardWidth, setBoardWidth] = useState(600);
@@ -23,7 +28,6 @@ export function ProblemsBoard() {
 
   useEffect(() => {
     if (!problem) return;
-    setOrientation(new Chess(problem.fen).turn() === 'w' ? 'white' : 'black');
     setSelectedSquare(null);
     setPromotion(null);
   }, [problem]);
@@ -55,8 +59,8 @@ export function ProblemsBoard() {
     const feedbackStyle = feedback
       ? feedback.kind === 'correct'
         ? {
-            backgroundColor: 'color-mix(in srgb, var(--positive) 38%, transparent)',
-            boxShadow: 'inset 0 0 0 2px color-mix(in srgb, var(--positive) 58%, transparent)',
+            backgroundColor: 'color-mix(in srgb, var(--accent-strong) 82%, transparent)',
+            boxShadow: 'inset 0 0 0 2px var(--accent-strong)',
           }
         : {
             backgroundColor: 'color-mix(in srgb, var(--danger) 38%, transparent)',
@@ -69,8 +73,9 @@ export function ProblemsBoard() {
       ...legalMoveStyles,
     };
   }, [feedback, legalMoveStyles, problem, solutionIndex, solutionShown]);
-  const feedbackPlacement = feedback ? getBoardSquareCenter(feedback.move.slice(2, 4), orientation, boardWidth) : null;
   const solverColor = problem && new Chess(problem.fen).turn() === 'b' ? 'black' : 'white';
+  const orientation = orientationChoice?.problemNumber === problemNumber ? orientationChoice.orientation : solverColor;
+  const feedbackPlacement = feedback ? getBoardSquareCenter(feedback.move.slice(2, 4), orientation, boardWidth) : null;
   const topColor = orientation === 'white' ? 'black' : 'white';
   const player = useCallback(
     (color: 'white' | 'black'): BoardPlayerSummary => ({
@@ -122,7 +127,7 @@ export function ProblemsBoard() {
   const boardOptions = useMemo(
     () => ({
       id: 'problems-board',
-      position: fen ?? new Chess().fen(),
+      position: fen ?? EMPTY_BOARD_FEN,
       boardOrientation: orientation,
       boardStyle: { width: `${boardWidth}px`, height: `${boardWidth}px`, borderRadius: '2px' },
       onPieceDrop: ({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }) =>
@@ -145,8 +150,14 @@ export function ProblemsBoard() {
             <BoardPlayerBar player={player(topColor)} />
             <button
               aria-label="Flip puzzle board"
-              className="flex h-8 w-8 flex-none items-center justify-center rounded-md text-(--text-soft) hover:bg-(--accent-bg) hover:text-(--accent) focus-visible:outline-2 focus-visible:outline-(--accent)"
-              onClick={() => setOrientation((current) => (current === 'white' ? 'black' : 'white'))}
+              className="flex h-8 w-8 flex-none items-center justify-center rounded-md text-(--text-soft) hover:bg-(--accent-bg) hover:text-(--accent) focus-visible:outline-2 focus-visible:outline-(--accent) disabled:cursor-default disabled:opacity-40"
+              disabled={!problem || status === 'loading' || status === 'idle'}
+              onClick={() =>
+                setOrientationChoice({
+                  problemNumber,
+                  orientation: orientation === 'white' ? 'black' : 'white',
+                })
+              }
               title="Flip board"
               type="button"
             >
@@ -154,11 +165,15 @@ export function ProblemsBoard() {
             </button>
           </div>
           <div className="relative" style={{ width: boardWidth, height: boardWidth }}>
-            <Chessboard options={boardOptions} />
+            {problem && fen ? (
+              <Chessboard key={problemNumber} options={boardOptions} />
+            ) : (
+              <div className="absolute inset-0 rounded-sm bg-(--surface)" />
+            )}
             {feedback && feedbackPlacement && (
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute z-10 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.35)] ${feedback.kind === 'correct' ? 'bg-(--positive)' : 'bg-(--danger)'}`}
+                className={`pointer-events-none absolute z-10 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.35)] ${feedback.kind === 'correct' ? 'bg-(--accent-strong)' : 'bg-(--danger)'}`}
                 style={{
                   left: feedbackPlacement.left,
                   top: feedbackPlacement.top,
@@ -187,6 +202,9 @@ export function ProblemsBoard() {
               <div className="absolute inset-0 flex items-center justify-center bg-[rgba(5,12,9,0.74)] text-sm text-(--text-soft)">
                 {status === 'loading' ? 'Loading problem…' : null}
               </div>
+            )}
+            {problem && (status === 'loading' || status === 'idle') && (
+              <div aria-hidden="true" className="absolute inset-0 z-10 cursor-wait" />
             )}
             {promotion && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-[rgba(5,12,9,0.78)]">

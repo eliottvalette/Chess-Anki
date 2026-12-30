@@ -159,7 +159,7 @@ export function playProblemMove(game: Chess, expectedUci: string, from: string, 
   try {
     const played = game.move({ from, to, promotion });
     const uci = `${played.from}${played.to}${played.promotion ?? ''}`;
-    return { kind: uci === expectedUci ? 'correct' : 'incorrect', uci } as const;
+    return { kind: uci === expectedUci ? 'correct' : 'incorrect', uci, move: played } as const;
   } catch {
     return { kind: 'illegal' } as const;
   }

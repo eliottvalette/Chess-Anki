@@ -3,6 +3,7 @@
 import { Chess } from 'chess.js';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useLabAudio } from '@/hooks/lab/useLabAudio';
+import { getMoveSoundSequence } from '@/lib/chess-sounds';
 import {
   createProblemStats,
   getProblemDifficulty,
@@ -18,7 +19,7 @@ import {
 type ProblemStatus = 'idle' | 'loading' | 'playing' | 'opponent' | 'incorrect' | 'solved' | 'failed';
 type ProblemFeedback = { kind: 'correct' | 'incorrect'; move: string };
 
-const OPPONENT_MOVE_DELAY_MS = 650;
+const OPPONENT_MOVE_DELAY_MS = 325;
 const FINAL_FEEDBACK_DURATION_MS = 1000;
 
 function moveUci(game: Chess, uci: string) {
@@ -26,12 +27,13 @@ function moveUci(game: Chess, uci: string) {
 }
 
 function useProblemsController(active: boolean) {
-  const { cancelSoundSequence, playSound } = useLabAudio();
+  const { cancelSoundSequence, playSoundSequence } = useLabAudio();
   const [stats, setStats] = useState(createProblemStats);
   const statsRef = useRef(stats);
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [problemNumber, setProblemNumber] = useState(0);
   const [fen, setFen] = useState<string | null>(null);
   const [status, setStatus] = useState<ProblemStatus>('idle');
   const [error, setError] = useState('');
@@ -226,21 +228,7 @@ function useProblemsController(active: boolean) {
     requestRef.current = request;
     setStatus('loading');
     setError('');
-    setLastAttempt(null);
-    setStartingRating(statsRef.current.rating);
-    setMistakes(0);
     setFeedback(null);
-    setSolutionShown(false);
-    setSolutionSan([]);
-    setProblem(null);
-    setFen(null);
-    setSolutionIndex(0);
-    elapsedBaseRef.current = 0;
-    startedAtRef.current = null;
-    setElapsedMs(0);
-    mistakesRef.current = 0;
-    finishedRef.current = false;
-    attemptRef.current = null;
     startingRatingRef.current = statsRef.current.rating;
     const params = new URLSearchParams({ difficulty: getProblemDifficulty(statsRef.current.rating) });
     try {
@@ -255,8 +243,21 @@ function useProblemsController(active: boolean) {
       problemRef.current = next;
       gameRef.current = nextGame;
       indexRef.current = 0;
+      mistakesRef.current = 0;
+      finishedRef.current = false;
+      attemptRef.current = null;
+      elapsedBaseRef.current = 0;
+      startedAtRef.current = null;
       setProblem(next);
+      setProblemNumber((current) => current + 1);
       setFen(nextGame.fen());
+      setSolutionIndex(0);
+      setLastAttempt(null);
+      setStartingRating(startingRatingRef.current);
+      setMistakes(0);
+      setSolutionShown(false);
+      setSolutionSan([]);
+      setElapsedMs(0);
       setStatus('playing');
       lockedRef.current = false;
     } catch (cause) {
@@ -289,7 +290,16 @@ function useProblemsController(active: boolean) {
         setFeedback({ kind: 'incorrect', move: result.uci });
         setStatus('incorrect');
         recordAttempt(false);
-        playSound('illegal');
+        playSoundSequence([
+          ...getMoveSoundSequence({
+            move: result.move,
+            isSelfMove: true,
+            isCheck: game.isCheck(),
+            isCheckmate: false,
+            isGameOver: false,
+          }),
+          'puzzle-wrong',
+        ]);
         return true;
       }
       lockedRef.current = true;
@@ -297,8 +307,16 @@ function useProblemsController(active: boolean) {
       setSolutionIndex(indexRef.current);
       setFen(game.fen());
       setFeedback({ kind: 'correct', move: result.uci });
+      playSoundSequence(
+        getMoveSoundSequence({
+          move: result.move,
+          isSelfMove: true,
+          isCheck: game.isCheck(),
+          isCheckmate: game.isCheckmate(),
+          isGameOver: game.isGameOver(),
+        }),
+      );
       if (indexRef.current >= current.solution.length) {
-        playSound('game-end');
         finish(true);
         stopFeedbackTimer();
         feedbackTimerRef.current = window.setTimeout(() => {
@@ -307,15 +325,24 @@ function useProblemsController(active: boolean) {
         }, FINAL_FEEDBACK_DURATION_MS);
         return true;
       }
-      playSound('notify');
       pauseTimer();
       setStatus('opponent');
       opponentTimerRef.current = window.setTimeout(() => {
         opponentTimerRef.current = null;
         setFeedback(null);
         const opponentUci = current.solution[indexRef.current];
-        moveUci(game, opponentUci);
-        if (activeRef.current) playSound('move-opponent');
+        const opponentMove = moveUci(game, opponentUci);
+        if (activeRef.current) {
+          playSoundSequence(
+            getMoveSoundSequence({
+              move: opponentMove,
+              isSelfMove: false,
+              isCheck: game.isCheck(),
+              isCheckmate: game.isCheckmate(),
+              isGameOver: game.isGameOver(),
+            }),
+          );
+        }
         indexRef.current += 1;
         setSolutionIndex(indexRef.current);
         setFen(game.fen());
@@ -328,7 +355,7 @@ function useProblemsController(active: boolean) {
       }, OPPONENT_MOVE_DELAY_MS);
       return true;
     },
-    [active, finish, pauseTimer, playSound, recordAttempt, status, stopFeedbackTimer],
+    [active, finish, pauseTimer, playSoundSequence, recordAttempt, status, stopFeedbackTimer],
   );
 
   const redo = useCallback(() => {
@@ -343,6 +370,36 @@ function useProblemsController(active: boolean) {
     setStatus('playing');
     lockedRef.current = false;
   }, [status]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.isContentEditable ||
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT'
+      ) {
+        return;
+      }
+      if (event.key === 'ArrowLeft' && status === 'incorrect') {
+        event.preventDefault();
+        redo();
+      }
+      if (
+        event.code === 'Space' &&
+        (status === 'incorrect' || status === 'solved' || status === 'failed') &&
+        !target?.closest('button, a, [role="button"]')
+      ) {
+        event.preventDefault();
+        if (!event.repeat) void loadNext();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [active, loadNext, redo, status]);
 
   const skip = useCallback(() => {
     if (status !== 'playing' || lockedRef.current) return;
@@ -387,6 +444,7 @@ function useProblemsController(active: boolean) {
     storageError,
     resetSavedProgress,
     problem,
+    problemNumber,
     fen,
     status,
     error,

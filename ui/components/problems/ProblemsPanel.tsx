@@ -73,7 +73,7 @@ export function ProblemsPanel() {
               </strong>
               {lastAttempt && (
                 <span
-                  className={`text-[13px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--positive)'}`}
+                  className={`text-[13px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--accent-strong)'}`}
                 >
                   {lastAttempt.ratingDelta > 0 ? '+' : ''}
                   {lastAttempt.ratingDelta}
@@ -137,12 +137,16 @@ export function ProblemsPanel() {
             </PanelActionButton>
           )}
 
-          {problem && !finished && (
+          {problem && status !== 'loading' && status !== 'idle' && !finished && (
             <>
               <div className="flex items-center justify-between text-[13px] text-(--text-soft)" role="status">
                 <span
                   className={
-                    status === 'opponent' ? 'text-(--positive)' : status === 'incorrect' ? 'text-(--danger)' : undefined
+                    status === 'opponent'
+                      ? 'text-(--accent-strong)'
+                      : status === 'incorrect'
+                        ? 'text-(--danger)'
+                        : undefined
                   }
                 >
                   {status === 'opponent' ? 'Correct' : status === 'incorrect' ? 'Incorrect' : 'Your move'}
@@ -196,16 +200,16 @@ export function ProblemsPanel() {
             <>
               <div
                 role="status"
-                className={`rounded-lg border p-3 ${status === 'solved' ? 'border-[rgba(138,227,193,0.3)] bg-[rgba(138,227,193,0.08)]' : 'border-[rgba(225,120,120,0.28)] bg-[rgba(225,120,120,0.08)]'}`}
+                className={`rounded-lg border p-3 ${status === 'solved' ? 'border-[rgba(127,191,117,0.42)] bg-[rgba(127,191,117,0.15)]' : 'border-[rgba(225,120,120,0.28)] bg-[rgba(225,120,120,0.08)]'}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <strong
-                    className={`text-[17px] font-semibold ${status === 'solved' ? 'text-(--positive)' : 'text-(--danger)'}`}
+                    className={`text-[17px] font-semibold ${status === 'solved' ? 'text-(--accent-strong)' : 'text-(--danger)'}`}
                   >
                     {status === 'solved' ? '✓ Solved' : '✕ Missed'}
                   </strong>
                   <strong
-                    className={`text-[21px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--positive)'}`}
+                    className={`text-[21px] font-semibold tabular-nums ${lastAttempt.ratingDelta < 0 ? 'text-(--danger)' : 'text-(--accent-strong)'}`}
                   >
                     {lastAttempt.ratingDelta > 0 ? '+' : ''}
                     {lastAttempt.ratingDelta}

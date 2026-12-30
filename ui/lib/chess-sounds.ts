@@ -1,4 +1,8 @@
-import type { StoredMove } from '@/lib/chess-analysis-client';
+type SoundMove = {
+  flags: string;
+  promotion?: string | null;
+  captured?: string | null;
+};
 
 export type ChessSoundKey =
   | 'game-start'
@@ -11,7 +15,8 @@ export type ChessSoundKey =
   | 'move-check'
   | 'promote'
   | 'notify'
-  | 'illegal';
+  | 'illegal'
+  | 'puzzle-wrong';
 
 export const CHESS_SOUND_URLS: Record<ChessSoundKey, string> = {
   'game-start': '/sounds/chesscom/game-start.mp3',
@@ -25,6 +30,7 @@ export const CHESS_SOUND_URLS: Record<ChessSoundKey, string> = {
   promote: '/sounds/chesscom/promote.mp3',
   notify: '/sounds/chesscom/notify.mp3',
   illegal: '/sounds/chesscom/illegal.mp3',
+  'puzzle-wrong': '/sounds/chesscom/puzzle-wrong.mp3',
 };
 
 export function getMoveSoundSequence({
@@ -34,7 +40,7 @@ export function getMoveSoundSequence({
   isCheckmate,
   isGameOver,
 }: {
-  move: StoredMove;
+  move: SoundMove;
   isSelfMove: boolean;
   isCheck: boolean;
   isCheckmate: boolean;
@@ -53,7 +59,7 @@ export function getMoveSoundSequence({
   return sounds;
 }
 
-export function getPrimaryMoveSound(move: StoredMove, isSelfMove: boolean): ChessSoundKey {
+export function getPrimaryMoveSound(move: SoundMove, isSelfMove: boolean): ChessSoundKey {
   if (isCastleMove(move)) {
     return 'castle';
   }
@@ -69,6 +75,6 @@ export function getPrimaryMoveSound(move: StoredMove, isSelfMove: boolean): Ches
   return isSelfMove ? 'move-self' : 'move-opponent';
 }
 
-function isCastleMove(move: StoredMove) {
+function isCastleMove(move: SoundMove) {
   return move.flags.includes('k') || move.flags.includes('q');
 }
