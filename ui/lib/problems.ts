@@ -173,6 +173,15 @@ export function getProblemDifficulty(rating: number): ProblemDifficulty {
   return 'hardest';
 }
 
+export function getProblemRetryAt(retryAfter: string | null, now: number): number {
+  const minimum = now + 60_000;
+  if (!retryAfter) return minimum;
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.max(minimum, now + seconds * 1000);
+  const date = Date.parse(retryAfter);
+  return Number.isFinite(date) ? Math.max(minimum, date) : minimum;
+}
+
 export function getProblemTargetSeconds(rating: number, puzzleRating: number): number {
   if (!Number.isFinite(rating) || !Number.isFinite(puzzleRating)) {
     throw new Error('Problem target time requires finite ratings.');

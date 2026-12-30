@@ -6,6 +6,7 @@ import {
   createProblemStats,
   getProblemBoardMove,
   getProblemDifficulty,
+  getProblemRetryAt,
   getProblemTargetSeconds,
   parseProblem,
   playProblemMove,
@@ -138,6 +139,15 @@ test('difficulty changes at each rating boundary', () => {
     'harder',
     'hardest',
   ]);
+});
+
+test('Lichess rate limits wait at least one minute and honor longer retry headers', () => {
+  const now = Date.parse('2026-12-30T00:00:00.000Z');
+  assert.equal(getProblemRetryAt(null, now), now + 60_000);
+  assert.equal(getProblemRetryAt('30', now), now + 60_000);
+  assert.equal(getProblemRetryAt('120', now), now + 120_000);
+  assert.equal(getProblemRetryAt(new Date(now + 90_000).toUTCString(), now), now + 90_000);
+  assert.equal(getProblemRetryAt('invalid', now), now + 60_000);
 });
 
 test('time affects points, while result and relative puzzle rating affect rating', () => {

@@ -7,9 +7,11 @@ import { getMoveSoundSequence } from '@/lib/chess-sounds';
 import {
   createProblemStats,
   getProblemDifficulty,
+  getProblemRetryAt,
   PROBLEM_STORAGE_KEY,
   type Problem,
   type ProblemAttempt,
+  parseProblem,
   playProblemMove,
   readProblemStats,
   recordProblemAttempt,
@@ -37,6 +39,7 @@ function useProblemsController(active: boolean) {
   const [fen, setFen] = useState<string | null>(null);
   const [status, setStatus] = useState<ProblemStatus>('idle');
   const [error, setError] = useState('');
+  const [retryAt, setRetryAt] = useState<number | null>(null);
   const [solutionIndex, setSolutionIndex] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [lastAttempt, setLastAttempt] = useState<ProblemAttempt | null>(null);
@@ -46,6 +49,7 @@ function useProblemsController(active: boolean) {
   const [solutionShown, setSolutionShown] = useState(false);
   const [solutionSan, setSolutionSan] = useState<string[]>([]);
   const requestRef = useRef<AbortController | null>(null);
+  const retryAtRef = useRef<number | null>(null);
   const opponentTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
   const gameRef = useRef<Chess | null>(null);
@@ -75,7 +79,7 @@ function useProblemsController(active: boolean) {
       ]) {
         localStorage.removeItem(key);
       }
-      for (const name of ['chess_training_user', 'chess_training_pass']) {
+      for (const name of ['chess_training_user', 'chess_training_pass', 'chess_training_session']) {
         // biome-ignore lint/suspicious/noDocumentCookie: removes obsolete Train preferences
         document.cookie = `${name}=; path=/; max-age=0; samesite=lax`;
       }
@@ -220,6 +224,13 @@ function useProblemsController(active: boolean) {
 
   const loadNext = useCallback(async () => {
     if (!storageReady || requestRef.current) return;
+    if (retryAtRef.current && Date.now() < retryAtRef.current) {
+      setError('Lichess is rate limiting puzzle requests.');
+      setStatus('idle');
+      return;
+    }
+    retryAtRef.current = null;
+    setRetryAt(null);
     stopOpponent();
     stopFeedbackTimer();
     cancelSoundSequence();
@@ -230,15 +241,28 @@ function useProblemsController(active: boolean) {
     setError('');
     setFeedback(null);
     startingRatingRef.current = statsRef.current.rating;
-    const params = new URLSearchParams({ difficulty: getProblemDifficulty(statsRef.current.rating) });
+    const url = new URL('https://lichess.org/api/puzzle/next');
+    url.searchParams.set('difficulty', getProblemDifficulty(statsRef.current.rating));
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      request.abort();
+    }, 12_000);
     try {
-      const response = await fetch(`/api/problems/next?${params}`, { signal: request.signal, cache: 'no-store' });
-      const body = await response.json();
-      if (!response.ok)
-        throw new Error(typeof body.error === 'string' ? body.error : `Problem request failed (${response.status}).`);
-      if (!body.problem || typeof body.problem.fen !== 'string')
-        throw new Error('The problem response has no position.');
-      const next = body.problem as Problem;
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        credentials: 'omit',
+        signal: request.signal,
+        cache: 'no-store',
+      });
+      if (response.status === 429) {
+        const until = getProblemRetryAt(response.headers.get('Retry-After'), Date.now());
+        retryAtRef.current = until;
+        setRetryAt(until);
+        throw new Error('Lichess is rate limiting puzzle requests.');
+      }
+      if (!response.ok) throw new Error(`Lichess puzzle request failed (${response.status}).`);
+      const next = parseProblem(await response.json());
       const nextGame = new Chess(next.fen);
       problemRef.current = next;
       gameRef.current = nextGame;
@@ -261,10 +285,17 @@ function useProblemsController(active: boolean) {
       setStatus('playing');
       lockedRef.current = false;
     } catch (cause) {
-      if (request.signal.aborted) return;
-      setError(cause instanceof Error ? cause.message : 'Unable to load a problem.');
+      if (request.signal.aborted && !timedOut) return;
+      setError(
+        timedOut
+          ? 'Lichess puzzle request timed out.'
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to load a problem.',
+      );
       setStatus('idle');
     } finally {
+      window.clearTimeout(timeout);
       if (requestRef.current === request) requestRef.current = null;
     }
   }, [cancelSoundSequence, stopFeedbackTimer, stopOpponent, storageReady]);
@@ -448,6 +479,7 @@ function useProblemsController(active: boolean) {
     fen,
     status,
     error,
+    retryAt,
     solutionIndex,
     elapsedMs,
     lastAttempt,

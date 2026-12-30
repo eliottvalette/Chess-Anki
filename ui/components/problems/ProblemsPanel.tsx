@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PanelActionButton, PanelProgressBar } from '@/components/lab/sidebar/PanelControls';
 import { getProblemTargetSeconds, getProblemThemeLabel } from '@/lib/problems';
 import { useProblems } from './ProblemsContext';
@@ -14,6 +14,21 @@ function formatClock(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+function RetryProblemButton({ retryAt, onClick }: { retryAt: number | null; onClick: () => void }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAt]);
+  const seconds = retryAt ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : 0;
+  return (
+    <PanelActionButton disabled={seconds > 0} onClick={onClick} variant="primary">
+      {seconds > 0 ? `Try again in ${formatClock(seconds * 1000)}` : 'Try again'}
+    </PanelActionButton>
+  );
+}
+
 export function ProblemsPanel() {
   const {
     stats,
@@ -23,6 +38,7 @@ export function ProblemsPanel() {
     problem,
     status,
     error,
+    retryAt,
     solutionIndex,
     elapsedMs,
     lastAttempt,
@@ -131,11 +147,7 @@ export function ProblemsPanel() {
               {error}
             </div>
           )}
-          {status === 'idle' && error && (
-            <PanelActionButton onClick={() => void loadNext()} variant="primary">
-              Try again
-            </PanelActionButton>
-          )}
+          {status === 'idle' && error && <RetryProblemButton onClick={() => void loadNext()} retryAt={retryAt} />}
 
           {problem && status !== 'loading' && status !== 'idle' && !finished && (
             <>
